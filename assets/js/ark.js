@@ -9,7 +9,7 @@ import {
   bossReadiness, causeName, earned, gearItems, gearStatus,
 } from "./ark-extras.mjs";
 import { moving, setMoving } from "./ark-bewegung.mjs";
-import { celebrate, playChime, playRoar, unlockSound } from "./ark-feier.mjs";
+import { celebrate, playChime, playDeath, playRoar, unlockSound } from "./ark-feier.mjs";
 import { pop, shake, showScene, sparks } from "./ark-effekte.mjs";
 import { createIsland } from "./ark-insel.mjs";
 import { BOSS_OF, animal, bossPaths } from "./ark-tiere.mjs";
@@ -192,6 +192,7 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
       kind: "tod",
       title: `${nameOf(d.by)} ${d.killer ? `wurde von ${byPlayer ? "" : "einem "}${d.killer} ${byPlayer ? "getötet" : "gefressen"}` : DEATH_TEXT[d.cause] ?? "ist gestorben"}`,
       text: count === 1 ? "Der erste Tod auf dieser Insel" : `Tod Nummer ${count}`,
+      start: () => { if (sound) playDeath(); },
     });
   }
 
