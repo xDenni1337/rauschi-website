@@ -4,9 +4,9 @@ import { MILESTONES, QUESTS, ROLES, lookup } from "./ark-plan.mjs";
 
 // ---------- Boss-Check ----------
 
-// need = benötigte Menge. role = wer sich darum kümmert, solange niemand anderes eingetragen ist.
+// need = benötigte Menge, each = Menge pro Mitspieler. role = wer sich darum kümmert, solange niemand anderes eingetragen ist.
 // from = Aufgabe oder Meilenstein im Plan: Ist das abgehakt, zählt der Punkt von selbst als bereit.
-const g = (id, title, role, { need = 1, from, how } = {}) => ({ id, title, role, need, from, how });
+const g = (id, title, role, { need = 1, each, from, how } = {}) => ({ id, title, role, need, each, from, how });
 
 export const BOSSES = [
   {
@@ -26,7 +26,7 @@ export const BOSSES = [
       ],
       Ausrüstung: [
         g("stimulanzien", "Stimulanzien gegen die Betäubung", "zuechter", { from: "m4.zuechter.stimulanzien" }),
-        g("suppe", "Calien-Suppen, je 2 pro Person", "zuechter", { need: 10, from: "m4.zuechter.suppe", how: "Die Arena ist warm" }),
+        g("suppe", "Calien-Suppen, je 2 pro Person", "zuechter", { each: 2, from: "m4.zuechter.suppe", how: "Die Arena ist warm" }),
         g("munition", "Schrotflinten und Munition für alle", "baumeister", { from: "m4.baumeister.munition" }),
       ],
     },
@@ -47,8 +47,8 @@ export const BOSSES = [
         g("yuty", "Yutyrannus mit Sattel", "zaehmer", { from: "m5.zaehmer.yuty", how: "Sein Mutschrei macht alle stärker" }),
       ],
       Ausrüstung: [
-        g("fell", "Fellrüstung für alle", "baumeister", { need: 5, how: "Die Arena ist kalt" }),
-        g("curry", "Fria-Currys, je 2 pro Person", "zuechter", { need: 10, from: "m5.zuechter.curry" }),
+        g("fell", "Fellrüstung für alle", "baumeister", { each: 1, how: "Die Arena ist kalt" }),
+        g("curry", "Fria-Currys, je 2 pro Person", "zuechter", { each: 2, from: "m5.zuechter.curry" }),
         g("gewehre", "Gewehre und Munition für alle", "jaeger", { from: "m5.jaeger.gewehre" }),
       ],
     },
@@ -72,9 +72,9 @@ export const BOSSES = [
       ],
       Ausrüstung: [
         g("kuchen", "Süße Gemüsekuchen", "zuechter", { need: 50, from: "m6.zuechter.kuchen", how: "Damit heilen sich die Therizinosaurier" }),
-        g("flak", "Reparierte Flak-Rüstung für alle", "baumeister", { need: 5 }),
-        g("suppe", "Calien-Suppen, je 2 pro Person", "zuechter", { need: 10, how: "Die Arena ist heiß" }),
-        g("medizin", "Heiltränke, je 10 pro Person", "zuechter", { need: 50, from: "m6.zuechter.medizin" }),
+        g("flak", "Reparierte Flak-Rüstung für alle", "baumeister", { each: 1 }),
+        g("suppe", "Calien-Suppen, je 2 pro Person", "zuechter", { each: 2, how: "Die Arena ist heiß" }),
+        g("medizin", "Heiltränke, je 10 pro Person", "zuechter", { each: 10, from: "m6.zuechter.medizin" }),
       ],
     },
   },
@@ -94,9 +94,9 @@ export const BOSSES = [
         g("saettel", "Gute Sättel", "baumeister", { need: 20, from: "m7.baumeister.saettel" }),
       ],
       Ausrüstung: [
-        g("ghillie", "Ghillie-Anzug für alle", "baumeister", { need: 5, how: "Gegen die Hitze in der Höhle" }),
-        g("fell", "Fellrüstung für alle", "baumeister", { need: 5, how: "Gegen die Kälte beim Endboss" }),
-        g("suppen", "Calien-Suppen und Fria-Currys", "zuechter", { need: 60, from: "m7.zuechter.kueche", how: "Von beidem 30" }),
+        g("ghillie", "Ghillie-Anzug für alle", "baumeister", { each: 1, how: "Gegen die Hitze in der Höhle" }),
+        g("fell", "Fellrüstung für alle", "baumeister", { each: 1, how: "Gegen die Kälte beim Endboss" }),
+        g("suppen", "Calien-Suppen und Fria-Currys", "zuechter", { each: 12, from: "m7.zuechter.kueche", how: "Von beidem je 6 pro Person" }),
         g("munition", "Munition und Enterhaken", "sammler", { from: "m7.sammler.munition" }),
       ],
     },
@@ -105,7 +105,7 @@ export const BOSSES = [
 
 // Jeder muss selbst das nötige Level haben, sonst bleibt er beim Teleport zurück
 for (const boss of BOSSES) {
-  boss.groups.Ausrüstung.unshift(g("level", `Spieler ab Level ${boss.level}`, null, { need: 5, how: "Wer darunter ist, kommt nicht mit" }));
+  boss.groups.Ausrüstung.unshift(g("level", `Spieler ab Level ${boss.level}`, null, { each: 1, how: "Wer darunter ist, kommt nicht mit" }));
 }
 
 export const gearItems = (boss) =>
@@ -114,12 +114,15 @@ export const gearItems = (boss) =>
 const gearIndex = new Map(BOSSES.flatMap((boss) => gearItems(boss).map((item) => [item.key, { boss, item }])));
 export const lookupGear = (key) => gearIndex.get(key);
 
+export const gearNeed = (item, players) => (item.each ? item.each * players : item.need);
+
 // Von Hand eingetragene Mengen gehen vor, sonst zählt der Haken im Plan
 export function gearStatus(item, state) {
   const saved = state.gear[item.key] ?? {};
+  const need = gearNeed(item, state.players.length);
   const auto = Boolean(item.from && (state.milestones[item.from] || state.checks[item.from]));
-  const have = saved.have ?? (auto ? item.need : 0);
-  return { have, need: item.need, ready: have >= item.need, who: saved.who ?? state.roles[item.role] ?? null, auto: auto && saved.have === undefined };
+  const have = saved.have ?? (auto ? need : 0);
+  return { have, need, ready: have >= need, who: saved.who ?? state.roles[item.role] ?? null, auto: auto && saved.have === undefined };
 }
 
 export function bossReadiness(boss, state) {

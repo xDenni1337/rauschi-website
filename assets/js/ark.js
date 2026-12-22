@@ -84,7 +84,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   // everyone enthält auch Spieler, die gerade nicht im Plan sind, zum Beispiel für alte Einträge
   const person = (id) => state.everyone.find((p) => p.id === id);
   const nameOf = (id) => person(id)?.name || "Euer Stamm";
-  const avatar = (p) => el("span", { class: "ark-avatar" + (p ? "" : " is-ark"), data: { player: p?.id ?? "" }, "aria-hidden": "true" }, p ? p.name.slice(0, 2) : "ARK");
+  const avatar = (p) => el("span", { class: "ark-avatar" + (p ? "" : " is-ark"), data: { color: p?.color ?? "" }, "aria-hidden": "true" }, p ? p.name.slice(0, 2) : "ARK");
   const mayEdit = (t) => !t.assignee || t.assignee === me || t.createdBy === me;
 
   function say(text, isError = false) {
@@ -203,17 +203,14 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
         state = data;
         if (old) announce(old, data);
         if (me && !state.players.some((p) => p.id === me)) {
-          kickedOut = Boolean(state.kicked[me]);
+          kickedOut = true;
           me = null;
         }
-        if (first) {
-          if (me) chosen = new Set([me]);
-          $("arkDinoOwner").append(...state.players.map((p) => el("option", { value: p.id }, p.name)), el("option", { value: "" }, "Allen"));
-          $("arkDinoOwner").value = me ?? "";
-        }
+        if (first && me) chosen = new Set([me]);
+        chosen = new Set([...chosen].filter((id) => state.players.some((p) => p.id === id)));
         render();
       }
-      if (kickedOut) say("Denni hat dich gerade aus dem Plan genommen. Meld dich bei Denni, wenn du wieder rein möchtest.", true);
+      if (kickedOut) say("Du bist gerade nicht mehr im Plan dabei. Meld dich bei Denni, wenn du wieder rein möchtest.", true);
       else if (first || status.classList.contains("is-error")) prompt();
     } catch (e) {
       say(state ? "Keine Verbindung. Ich versuche es gleich wieder." : "Der Plan konnte nicht geladen werden. Ich versuche es gleich wieder.", true);
@@ -341,7 +338,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
 
     const section = el("section", { class: "card ark-col" + (main ? " is-main" : "") }, head);
     if (player && tasks.length) {
-      const fill = el("span", { data: { player: player.id } });
+      const fill = el("span", { data: { color: player.color } });
       fill.style.width = `${(done.length / tasks.length) * 100}%`;
       section.append(el("div", { class: "ark-bar", "aria-hidden": "true" }, fill));
     }
@@ -386,6 +383,8 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
       : ["Wer bist du? Tippe auf deine Karte."]));
 
     const m = MILESTONES[Math.min(current(), MILESTONES.length - 1)];
+    const n = state.players.length;
+    $("arkPlayers").style.setProperty("--cols", n > 5 ? Math.ceil(n / 2) : n);
     $("arkPlayers").replaceChildren(...state.players.map((p) => {
       const role = roleOf(p.id);
       const step = role ? roleProgress(m, role.id, state) : { done: 0, total: 1 };
@@ -395,7 +394,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
       const asks = Object.values(state.help).some((h) => h.by === p.id);
       const helps = Object.values(state.help).find((h) => h.helper === p.id);
 
-      const ring = el("span", { class: "ark-ring", data: { player: p.id } }, el("span", {}, p.name.slice(0, 2)));
+      const ring = el("span", { class: "ark-ring", data: { color: p.color } }, el("span", {}, p.name.slice(0, 2)));
       grow(`ring-${p.id}`, step.done / step.total, (v) => ring.style.setProperty("--share", v));
       const note = helps ? `hilft ${nameOf(helps.by)}` : asks ? "braucht Hilfe" : quests ? `${quests} ${quests === 1 ? "Nebenquest" : "Nebenquests"}` : "";
 
@@ -495,7 +494,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     }).sort((a, b) => a.x - b.x).map((pin) => {
       const near = stacks.filter((x) => pin.x - x < 26).length;
       stacks.push(pin.x);
-      const node = el("span", { class: "ark-pin", data: { player: pin.p.id } }, pin.p.name.slice(0, 2));
+      const node = el("span", { class: "ark-pin", data: { color: pin.p.color } }, pin.p.name.slice(0, 2));
       node.style.setProperty("--stem", `${14 + near * 25}px`);
       place(node, pin.x, pin.y);
       return node;
@@ -568,7 +567,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   const viewed = () => Math.min(shown ?? current(), MILESTONES.length - 1);
 
   function bar({ done, total }, key, playerId) {
-    const fill = el("span", { data: playerId ? { player: playerId } : {} });
+    const fill = el("span", { data: playerId ? { color: person(playerId)?.color } : {} });
     grow(key, done / total, (v) => { fill.style.width = `${v * 100}%`; });
     return el("div", { class: "ark-bar", "aria-hidden": "true" }, fill);
   }
@@ -836,9 +835,9 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     return [
       el("h2", { class: "ark-others" }, `Unser Album: ${list.length} ${list.length === 1 ? "Dino" : "Dinos"}, ${species} ${species === 1 ? "Art" : "Arten"}`),
       el("div", { class: "ark-album" }, ...list.map((d) => {
-        const owner = state.players.find((p) => p.id === d.owner);
+        const owner = person(d.owner);
         const asking = confirmId === d.id;
-        return el("article", { class: "ark-dino", data: { player: d.owner ?? "" } },
+        return el("article", { class: "ark-dino", data: { color: owner?.color ?? "" } },
           el("div", { class: "ark-dino-top" },
             el("span", { class: "ark-dino-level" }, el("span", {}, "Level"), String(d.level)),
             el("span", {}, owner ? owner.name : "Gehört allen")),
@@ -865,7 +864,20 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     ];
   }
 
+  // Nur neu füllen, wenn sich die Mitglieder geändert haben, sonst geht die Auswahl verloren
+  let ownerList = "";
+  function renderOwners() {
+    const list = JSON.stringify(state.players);
+    if (list === ownerList) return;
+    const select = $("arkDinoOwner");
+    const value = ownerList ? select.value : me ?? "";
+    ownerList = list;
+    select.replaceChildren(...state.players.map((p) => el("option", { value: p.id }, p.name)), el("option", { value: "" }, "Allen"));
+    select.value = state.players.some((p) => p.id === value) ? value : "";
+  }
+
   function renderDinos() {
+    renderOwners();
     $("arkTimerForm").hidden = $("arkDinoForm").hidden = !me;
     $("arkDinoFormTitle").textContent = editDino ? "Dino ändern" : "Dino ins Album eintragen";
     $("arkDinoSubmit").textContent = editDino ? "Speichern" : "Eintragen";

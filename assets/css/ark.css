@@ -1,16 +1,26 @@
 /* ARK-Aufgaben (/ark/) */
 .ark{
-  --p-mirco: #b4470f;
-  --p-lucas: #1d5fd1;
-  --p-timo: #13795b;
-  --p-malte: #8a3fc0;
-  --p-denni: #b3266b;
+  --p1: #b4470f;
+  --p2: #1d5fd1;
+  --p3: #13795b;
+  --p4: #8a3fc0;
+  --p5: #b3266b;
+  --p6: #8a6100;
+  --p7: #0b7285;
+  --p8: #a32020;
+  --p9: #4b5563;
+  --p10: #5b46c9;
 }
-.ark [data-player="mirco"]{ background: var(--p-mirco); }
-.ark [data-player="lucas"]{ background: var(--p-lucas); }
-.ark [data-player="timo"]{ background: var(--p-timo); }
-.ark [data-player="malte"]{ background: var(--p-malte); }
-.ark [data-player="denni"]{ background: var(--p-denni); }
+.ark [data-color="1"]{ background: var(--p1); }
+.ark [data-color="2"]{ background: var(--p2); }
+.ark [data-color="3"]{ background: var(--p3); }
+.ark [data-color="4"]{ background: var(--p4); }
+.ark [data-color="5"]{ background: var(--p5); }
+.ark [data-color="6"]{ background: var(--p6); }
+.ark [data-color="7"]{ background: var(--p7); }
+.ark [data-color="8"]{ background: var(--p8); }
+.ark [data-color="9"]{ background: var(--p9); }
+.ark [data-color="10"]{ background: var(--p10); }
 
 .ark-label{
   display: block;
@@ -163,10 +173,10 @@ select.ark-small{ background: var(--bg); }
 .ark-sub{ margin: 22px 0 0; font-size: 15px; }
 .ark-mine-foot{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; }
 .ark-mine-foot p{ margin: 0; flex: 1 1 220px; }
-.ark-mark{ flex: none; width: 18px; color: var(--p-timo); font-weight: 800; }
+.ark-mark{ flex: none; width: 18px; color: var(--p3); font-weight: 800; }
 :root[data-theme="dark"] .ark-mark{ color: #4ade9d; }
 
-.ark-bar span:not([data-player]){ background: var(--muted); }
+.ark-bar span:not([data-color]){ background: var(--muted); }
 
 .ark-finale{ padding: 18px; border: 2px solid var(--border-strong); border-radius: var(--radius); background: var(--card); }
 .ark-finale.is-ready{ border-color: var(--accent); background: var(--accent-soft); }
@@ -203,11 +213,16 @@ select.ark-small{ background: var(--bg); }
 /* ---------- Kopf mit Inselkarte ----------
    In beiden Themes dunkel, wie das Event-Plakat der LAN-Party. */
 .ark-hero{
-  --p-mirco: #ff9a5c;
-  --p-lucas: #74b0ff;
-  --p-timo: #4fdca0;
-  --p-malte: #c99bff;
-  --p-denni: #ff86bd;
+  --p1: #ff9a5c;
+  --p2: #74b0ff;
+  --p3: #4fdca0;
+  --p4: #c99bff;
+  --p5: #ff86bd;
+  --p6: #f2cf63;
+  --p7: #5fd6e8;
+  --p8: #ff8f8f;
+  --p9: #c3ccd6;
+  --p10: #a9a0ff;
   --text: #eef7f2;
   --muted: #a9c4b8;
   --trail: #ffc857;
@@ -312,14 +327,19 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
   transition: --share .9s cubic-bezier(.2, .8, .2, 1);
 }
 @property --share{ syntax: "<number>"; inherits: true; initial-value: 0; }
-.ark-ring[data-player="mirco"]{ --ring: var(--p-mirco); }
-.ark-ring[data-player="lucas"]{ --ring: var(--p-lucas); }
-.ark-ring[data-player="timo"]{ --ring: var(--p-timo); }
-.ark-ring[data-player="malte"]{ --ring: var(--p-malte); }
-.ark-ring[data-player="denni"]{ --ring: var(--p-denni); }
+.ark-ring[data-color="1"]{ --ring: var(--p1); }
+.ark-ring[data-color="2"]{ --ring: var(--p2); }
+.ark-ring[data-color="3"]{ --ring: var(--p3); }
+.ark-ring[data-color="4"]{ --ring: var(--p4); }
+.ark-ring[data-color="5"]{ --ring: var(--p5); }
+.ark-ring[data-color="6"]{ --ring: var(--p6); }
+.ark-ring[data-color="7"]{ --ring: var(--p7); }
+.ark-ring[data-color="8"]{ --ring: var(--p8); }
+.ark-ring[data-color="9"]{ --ring: var(--p9); }
+.ark-ring[data-color="10"]{ --ring: var(--p10); }
 .ark-ring > span{ display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #0b1c19; color: var(--ring); font-size: 16px; font-weight: 800; }
 .ark-player-text, .ark-player-stats{ display: grid; min-width: 0; line-height: 1.3; }
-.ark-player-name{ font-weight: 750; }
+.ark-player-name{ font-weight: 750; overflow-wrap: anywhere; }
 .ark-you{ margin-left: 6px; padding: 0 6px; border-radius: 5px; background: var(--trail); color: #33240a; font-size: 12px; }
 .ark-player-role, .ark-player-stats span + span{ color: var(--muted); font-size: 14px; }
 .ark-player-stats{ justify-items: end; font-variant-numeric: tabular-nums; }
@@ -328,9 +348,8 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
 .ark-player-note:empty{ display: none; }
 .ark-player-note.is-asking{ color: var(--trail); font-weight: 700; }
 @media (min-width: 860px){
-  .ark-players{ grid-template-columns: repeat(5, 1fr); }
-  .ark-player{ grid-template-columns: auto 1fr; align-content: start; padding: 16px 14px 14px; }
-  .ark-player:first-child{ padding-left: 24px; }
+  .ark-players{ grid-template-columns: repeat(var(--cols, 5), 1fr); }
+  .ark-player{ grid-template-columns: auto minmax(0, 1fr); align-content: start; padding: 16px 12px 14px 20px; }
   .ark-player-stats{ grid-column: 1 / -1; justify-items: start; margin-top: 8px; font-size: 15px; }
   .ark-player-note{ grid-column: 1 / -1; }
 }
@@ -447,11 +466,16 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
 .ark-album{ display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 .ark .ark-dino{ display: flex; flex-direction: column; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--card); overflow: hidden; }
 .ark-dino-top{ display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding: 12px 14px; background: #3d5a52; color: #fff; font-size: 14px; font-weight: 650; }
-.ark-dino[data-player="mirco"] .ark-dino-top{ background: var(--p-mirco); }
-.ark-dino[data-player="lucas"] .ark-dino-top{ background: var(--p-lucas); }
-.ark-dino[data-player="timo"] .ark-dino-top{ background: var(--p-timo); }
-.ark-dino[data-player="malte"] .ark-dino-top{ background: var(--p-malte); }
-.ark-dino[data-player="denni"] .ark-dino-top{ background: var(--p-denni); }
+.ark-dino[data-color="1"] .ark-dino-top{ background: var(--p1); }
+.ark-dino[data-color="2"] .ark-dino-top{ background: var(--p2); }
+.ark-dino[data-color="3"] .ark-dino-top{ background: var(--p3); }
+.ark-dino[data-color="4"] .ark-dino-top{ background: var(--p4); }
+.ark-dino[data-color="5"] .ark-dino-top{ background: var(--p5); }
+.ark-dino[data-color="6"] .ark-dino-top{ background: var(--p6); }
+.ark-dino[data-color="7"] .ark-dino-top{ background: var(--p7); }
+.ark-dino[data-color="8"] .ark-dino-top{ background: var(--p8); }
+.ark-dino[data-color="9"] .ark-dino-top{ background: var(--p9); }
+.ark-dino[data-color="10"] .ark-dino-top{ background: var(--p10); }
 .ark-dino-level{ display: grid; font-size: 38px; font-weight: 850; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .ark-dino-level > span{ margin-bottom: 3px; font-size: 13px; font-weight: 500; letter-spacing: 0; }
 .ark-dino-body{ display: flex; flex: 1; flex-direction: column; padding: 12px 14px; }
@@ -467,7 +491,7 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
 .ark-gear-text{ display: grid; min-width: 0; font-weight: 650; line-height: 1.35; }
 .ark-gear-text .muted{ font-size: 14px; font-weight: 400; }
 .ark-gear.is-done .ark-gear-text{ font-weight: 400; }
-.ark-gear.is-done .ark-step > span{ color: var(--p-timo); }
+.ark-gear.is-done .ark-step > span{ color: var(--p3); }
 :root[data-theme="dark"] .ark-gear.is-done .ark-step > span{ color: #4ade9d; }
 .ark-step{ display: flex; align-items: center; gap: 4px; }
 .ark-step .ark-small{ min-width: 36px; padding: 0; font-size: 18px; }
@@ -529,7 +553,7 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
 .ark-zen-head h2{ margin: 0; font-size: clamp(26px, 4.6vh, 48px); }
 .ark-zen .ark-zen-off{ flex: none; }
 .ark-zen .ark-bar{ flex: none; height: 10px; margin: 0; background: rgba(255, 255, 255, .14); }
-.ark-zen .ark-bar span[data-player]{ background: var(--trail); }
+.ark-zen .ark-bar span[data-color]{ background: var(--trail); }
 .ark-zen-list{ display: flex; flex: 1; flex-direction: column; justify-content: center; margin: 0; padding: 0; list-style: none; }
 .ark-zen-list li{ display: flex; align-items: flex-start; gap: 20px; margin: 0; padding: clamp(12px, 2.8vh, 32px) 0; }
 .ark-zen-list li + li{ border-top: 1px solid rgba(255, 255, 255, .14); }

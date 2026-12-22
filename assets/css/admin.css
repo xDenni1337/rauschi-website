@@ -356,7 +356,7 @@
 .table-more{ margin-top: 12px; }
 
 /* ---------- ARK-Plan verwalten (/admin/ark/) ---------- */
-.ark-admin{ display: grid; gap: 14px; }
+.ark-admin{ display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .ark-admin h2{ margin: 0 0 4px; font-size: 20px; }
 .ark-admin section > p{ margin: 0 0 8px; }
 .ark-admin ul{ margin: 0; padding: 0; list-style: none; }
@@ -370,6 +370,15 @@
 .ark-admin .state-ok{ color: var(--good); font-weight: 650; }
 .ark-admin .state-bad{ color: var(--bad); font-weight: 650; }
 .ark-admin pre{ margin: 10px 0 0; padding: 12px; border-radius: 10px; background: var(--soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ark-admin .ark-admin-member{ grid-template-columns: minmax(120px, 1fr) auto auto auto; }
+.ark-admin-member .input{ min-width: 0; }
+.ark-admin-member > div .input{ width: 100%; font-weight: 650; }
+.ark-admin-add{ display: flex; gap: 10px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border-strong); }
+.ark-admin-add .input{ flex: 1; min-width: 0; }
+@media (max-width: 760px){
+  .ark-admin .ark-admin-member{ grid-template-columns: 1fr 1fr; }
+  .ark-admin-member > div, .ark-admin-member > select{ grid-column: 1 / -1; }
+}
 @media (max-width: 560px){
   .ark-admin li{ grid-template-columns: 1fr auto; }
   .ark-admin li > :first-child{ grid-column: 1 / -1; }

@@ -46,11 +46,11 @@ export function playFanfare() {
 
 const COLORS = ["#ffc857", "#ff8a3d", "#ff5f3d", "#ffe3a3"];
 
-function eruption(canvas) {
+function eruption(canvas, guests) {
   const ctx = canvas.getContext("2d");
   const scale = Math.min(devicePixelRatio || 1, 2);
   const sparks = [];
-  const flyers = Array.from({ length: 5 }, (_, i) => ({ x: -0.1 - i * 0.13, y: 0.14 + (i % 3) * 0.07, size: 26 + (i % 2) * 14 }));
+  const flyers = Array.from({ length: guests }, (_, i) => ({ x: -0.1 - i * 0.13, y: 0.14 + (i % 3) * 0.07, size: 26 + (i % 2) * 14 }));
   let last = performance.now();
   const begin = last;
   let frame = 0;
@@ -170,7 +170,7 @@ export function celebrate({ root, startsAt, title, text, faces, sound }) {
       big.textContent = title;
       sub.textContent = text;
       row.replaceChildren(...faces);
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) stop = eruption(canvas);
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) stop = eruption(canvas, faces.length);
       if (sound()) playFanfare();
     }
     if (Date.now() > hideAt) close();

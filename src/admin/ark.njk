@@ -20,8 +20,12 @@ extraJs: /assets/js/ark-admin.js
 <div class="ark-admin" id="arkAdmin" hidden>
   <section class="card">
     <h2>Spieler und Rollen</h2>
-    <p class="muted">Haken bleiben immer bei der Rolle. Wer herausgenommen ist, verliert die Rolle und kann nichts mehr ändern, bis du die Person wieder hereinlässt.</p>
+    <p class="muted">Zum Umbenennen einfach den Namen ändern, Rolle, Haken, Tode und Dinos bleiben erhalten. „Rauswerfen“ ist vorübergehend, „Löschen“ nimmt die Person ganz aus der Liste. Haken bleiben in beiden Fällen bei der Rolle.</p>
     <ul id="arkAdminPlayers"></ul>
+    <form class="ark-admin-add" id="arkAdminAdd" autocomplete="off">
+      <input class="input" name="name" maxlength="20" required aria-label="Name des neuen Mitglieds" placeholder="Neuer Name" />
+      <button class="btn btn-primary" type="submit">Hinzufügen</button>
+    </form>
   </section>
   <section class="card">
     <h2>Verbindung zum ARK-Server</h2>

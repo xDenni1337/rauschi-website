@@ -24,10 +24,10 @@
 // Rollen zuteilen und Spieler herausnehmen: netlify/functions/ark-admin.mjs
 import { randomUUID } from "node:crypto";
 import { checkServer, publicServer } from "../lib/ark-server.mjs";
-import { HttpError, PLAYERS, failure, load, update } from "../lib/ark-store.mjs";
+import { HttpError, failure, isMember, load, update } from "../lib/ark-store.mjs";
 import { json } from "../lib/auth.mjs";
 import { MILESTONES, QUESTS, ROLES, currentIndex, lookup, openCount } from "../../assets/js/ark-plan.mjs";
-import { CAUSES, MAX_TIMER_MINUTES, TIMER_KINDS, lookupGear } from "../../assets/js/ark-extras.mjs";
+import { CAUSES, MAX_TIMER_MINUTES, TIMER_KINDS, gearNeed, lookupGear } from "../../assets/js/ark-extras.mjs";
 
 const MAX_TASKS = 500;
 const MAX_TITLE = 140;
@@ -36,16 +36,18 @@ const MAX_DINOS = 300;
 const MAX_DEATHS = 2000;
 const KEEP_TIMER_MS = 12 * 60 * 60 * 1000; // abgelaufene Timer verschwinden danach von selbst
 
-const isPlayer = (id) => PLAYERS.some((p) => p.id === id);
-// players = wer gerade mitspielt, everyone = auch die, die der Admin herausgenommen hat
+const active = (data) => data.members.filter((m) => !data.kicked[m.id]);
+
+// players = wer gerade mitspielt, everyone = auch herausgenommene und gelöschte
 const respond = (status, data) =>
-  json(status, { players: PLAYERS.filter((p) => !data.kicked[p.id]), everyone: PLAYERS, now: new Date().toISOString(), ...data });
+  json(status, { players: active(data), everyone: [...data.members, ...data.former], now: new Date().toISOString(), ...data });
 
 // Jede Änderung prüft, ob die Person noch dabei ist und niemand zugeteilt wird, der es nicht ist
 const updateFor = (by, change, target) =>
   update((data) => {
-    if (data.kicked[by]) throw new HttpError(403, "Du bist gerade nicht im Plan dabei. Frag Denni.");
-    if (target && data.kicked[target]) throw new HttpError(400, "Die Person ist gerade nicht im Plan dabei.");
+    const isActive = (id) => active(data).some((m) => m.id === id);
+    if (!isActive(by)) throw new HttpError(403, "Du bist gerade nicht im Plan dabei. Frag Denni.");
+    if (![target ?? []].flat().every(isActive)) throw new HttpError(400, "Die Person ist gerade nicht im Plan dabei.");
     return change(data);
   });
 
@@ -78,7 +80,6 @@ function create(body) {
   const title = text(body.title, MAX_TITLE, "Bitte eine Aufgabe eingeben.");
 
   const assignees = Array.isArray(body.assignees) ? [...new Set(body.assignees)] : [];
-  if (!assignees.every(isPlayer)) throw new HttpError(400, "Unbekannter Spieler.");
 
   const added = (assignees.length ? assignees : [null]).map((assignee) => ({
     id: randomUUID(),
@@ -88,13 +89,12 @@ function create(body) {
     createdAt: new Date().toISOString(),
     doneAt: null,
   }));
-  return updateFor(body.by, ({ tasks, kicked }) => {
-    if (assignees.some((id) => kicked[id])) throw new HttpError(400, "Die Person ist gerade nicht im Plan dabei.");
+  return updateFor(body.by, ({ tasks }) => {
     if (tasks.length + added.length > MAX_TASKS) {
       throw new HttpError(409, "Die Liste ist voll. Bitte erst alte Aufgaben löschen.");
     }
     return { tasks: [...tasks, ...added] };
-  });
+  }, assignees);
 }
 
 function patch(id, body) {
@@ -105,7 +105,7 @@ function patch(id, body) {
       task.doneAt = body.done ? new Date().toISOString() : null;
     } else if ("assignee" in body) {
       requireAccess(task, body.by);
-      if (body.assignee !== null && !isPlayer(body.assignee)) throw new HttpError(400, "Unbekannter Spieler.");
+      if (body.assignee !== null && typeof body.assignee !== "string") throw new HttpError(400, "Unbekannter Spieler.");
       if (task.assignee !== body.assignee) task.doneAt = null;
       task.assignee = body.assignee;
     } else {
@@ -132,10 +132,10 @@ const without = (obj, key) => Object.fromEntries(Object.entries(obj).filter(([k]
 // Jeder hat höchstens eine Rolle. Wer eine andere nimmt, gibt die alte frei.
 function takeRole(roleId, { by, take = true }) {
   if (!ROLES.some((r) => r.id === roleId)) throw new HttpError(400, "Unbekannte Rolle.");
-  return updateFor(by, ({ roles, help }) => {
+  return updateFor(by, ({ roles, help, members }) => {
     const holder = roles[roleId];
     if (holder && holder !== by) {
-      throw new HttpError(409, `Die Rolle hat schon ${PLAYERS.find((p) => p.id === holder)?.name}.`);
+      throw new HttpError(409, `Die Rolle hat schon ${members.find((m) => m.id === holder)?.name}.`);
     }
     const others = Object.entries(roles).filter(([, player]) => player !== by);
     const next = Object.fromEntries(others);
@@ -216,11 +216,13 @@ function setMilestone(id, { by, done }) {
 function setGear(key, body) {
   const entry = lookupGear(key);
   if (!entry) throw new HttpError(404, "Den Punkt gibt es nicht mehr. Bitte die Seite neu laden.");
-  const next = {};
-  if ("have" in body) next.have = wholeNumber(body.have, 0, entry.item.need, "Die Menge passt nicht.");
-  else if (isPlayer(body.who)) next.who = body.who;
-  else throw new HttpError(400, "Keine Änderung angegeben.");
-  return updateFor(body.by, ({ gear }) => ({ gear: { ...gear, [key]: { ...gear[key], ...next } } }), next.who);
+  if (!("have" in body) && typeof body.who !== "string") throw new HttpError(400, "Keine Änderung angegeben.");
+  return updateFor(body.by, (data) => {
+    const next = "have" in body
+      ? { have: wholeNumber(body.have, 0, gearNeed(entry.item, active(data).length), "Die Menge passt nicht.") }
+      : { who: body.who };
+    return { gear: { ...data.gear, [key]: { ...data.gear[key], ...next } } };
+  }, "have" in body ? null : body.who);
 }
 
 function addTimer(body) {
@@ -237,7 +239,7 @@ function addTimer(body) {
 }
 
 function readDino(body) {
-  if (body.owner !== null && !isPlayer(body.owner)) throw new HttpError(400, "Unbekannter Spieler.");
+  if (body.owner !== null && typeof body.owner !== "string") throw new HttpError(400, "Unbekannter Spieler.");
   return {
     name: text(body.name, 40, "Bitte einen Namen eingeben."),
     species: text(body.species, 40, "Bitte die Art eingeben."),
@@ -251,7 +253,7 @@ function addDino(body) {
   return updateFor(body.by, ({ dinos }) => {
     if (dinos.length >= MAX_DINOS) throw new HttpError(409, "Das Album ist voll.");
     return { dinos: [...dinos, dino] };
-  });
+  }, dino.owner);
 }
 
 function patchDino(id, body) {
@@ -259,7 +261,7 @@ function patchDino(id, body) {
   return updateFor(body.by, ({ dinos }) => {
     find(dinos, id, "Den Dino");
     return { dinos: dinos.map((d) => (d.id === id ? { ...d, ...fields } : d)) };
-  });
+  }, fields.owner);
 }
 
 function addDeath({ by, cause }) {
@@ -303,7 +305,7 @@ export default async (req) => {
 
     const body = await req.json().catch(() => null);
     if (!body || typeof body !== "object") throw new HttpError(400, "Ungültiges JSON");
-    if (!isPlayer(body.by)) throw new HttpError(400, "Bitte zuerst einen Spieler wählen.");
+    if (typeof body.by !== "string" || !body.by) throw new HttpError(400, "Bitte zuerst einen Spieler wählen.");
 
     const params = new URL(req.url).searchParams;
     if (req.method === "PUT") {
