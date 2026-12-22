@@ -3,12 +3,13 @@
 //   PUT /api/admin/ark?role=...     -> { player } Rolle zuteilen, { player: null } wegnehmen
 //   PUT /api/admin/ark?player=...   -> { kicked } aus dem Plan nehmen oder wieder hereinlassen
 //   PUT /api/admin/ark?name=...     -> { player } Name im Spiel zuordnen, "none" = ignorieren, null = offen
+//   PUT /api/admin/ark?alias=...    -> { aliases } alle Spielnamen eines Mitglieds, auch im Voraus
 //   POST /api/admin/ark?member      -> { name } Mitglied hinzufügen
 //   PATCH /api/admin/ark?member=... -> { name } umbenennen, DELETE löscht es
 //   POST /api/admin/ark             -> Verbindung zum Spielserver testen, liefert dessen Antworten im Klartext
 import { ROLES } from "../../assets/js/ark-plan.mjs";
 import { randomUUID } from "node:crypto";
-import { askServer, assignName, matchNames, serverConfig } from "../lib/ark-server.mjs";
+import { askServer, assignName, matchNames, serverConfig, setAliases } from "../lib/ark-server.mjs";
 import { HttpError, MAX_MEMBERS, failure, isMember, load, update } from "../lib/ark-store.mjs";
 import { isAdmin, json, unauthorized } from "../lib/auth.mjs";
 
@@ -95,6 +96,22 @@ function removeMember(id) {
   });
 }
 
+async function changeAliases(id, { aliases }) {
+  const { data } = await load();
+  if (!isMember(data, id)) throw new HttpError(404, "Das Mitglied gibt es nicht mehr.");
+  if (!Array.isArray(aliases) || aliases.some((a) => typeof a !== "string")) throw new HttpError(400, "Keine Änderung angegeben.");
+  const list = aliases.map((a) => a.trim()).filter(Boolean);
+  if (list.length > 5) throw new HttpError(400, "Höchstens 5 Namen pro Person.");
+  if (list.some((a) => a.length > 40)) throw new HttpError(400, "Höchstens 40 Zeichen pro Name.");
+  const { names } = (await load("server")).data;
+  for (const alias of list) {
+    const key = alias.toLowerCase();
+    const owner = Object.hasOwn(names, key) ? data.members.find((m) => m.id === names[key].player) : null;
+    if (owner && owner.id !== id) throw new HttpError(409, `„${alias}“ gehört schon zu ${owner.name}.`);
+  }
+  await setAliases(id, list);
+}
+
 async function overview() {
   const [plan, server] = await Promise.all([load(), load("server")]);
   const { status, okAt, checkedAt, logReady, online, names, pending } = server.data;
@@ -147,6 +164,7 @@ export default async (req) => {
       await matchNames(members);
     } else if (params.has("role")) await setRole(params.get("role"), body);
     else if (params.has("player")) await setKicked(params.get("player"), body);
+    else if (params.has("alias")) await changeAliases(params.get("alias"), body);
     else if (params.has("name")) {
       const key = params.get("name");
       const { player } = body;

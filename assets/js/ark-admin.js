@@ -82,14 +82,23 @@
       className: "input", value: p.name, maxLength: 20, ariaLabel: `Name von ${p.name}`,
       onchange: () => run(() => request("PATCH", { member: p.id }, { name: name.value })),
     });
+    const alias = el("input", {
+      className: "input", value: aliases(p.id).join(", "), maxLength: 200, placeholder: "Alias im Spiel", ariaLabel: `Alias von ${p.name} im Spiel`,
+      autocapitalize: "off", spellcheck: false,
+      onchange: () => run(() => request("PUT", { alias: p.id }, { aliases: alias.value.split(",") })),
+    });
     return el("li", { className: "ark-admin-member" },
-      el("div", {}, name, out ? el("span", { className: "muted" }, "ist gerade nicht im Plan") : null),
+      el("div", { className: "ark-admin-names" }, name, alias, out ? el("span", { className: "muted" }, "ist gerade nicht im Plan") : null),
       choose,
       out
         ? el("button", { type: "button", className: "btn btn-ghost btn-sm", onclick: () => run(() => request("PUT", { player: p.id }, { kicked: false })) }, "Wieder hereinlassen")
         : confirm(`kick:${p.id}`, "Rauswerfen", "Wirklich rauswerfen?", () => request("PUT", { player: p.id }, { kicked: true })),
       confirm(`delete:${p.id}`, "Löschen", "Wirklich löschen?", () => request("DELETE", { member: p.id })));
   }
+
+  // Namen mit Komma passen nicht in das Feld, die stehen unten in der Liste
+  const isAlias = (n) => n.player && n.player !== "none" && !n.name.includes(",");
+  const aliases = (id) => state.server.names.filter((n) => n.player === id && isAlias(n)).map((n) => n.name);
 
   function nameRow(n) {
     return el("li", {},
@@ -114,9 +123,10 @@
     $("arkAdminState").textContent = text + extra;
     $("arkAdminTest").disabled = !s.configured;
 
-    $("arkAdminNames").replaceChildren(...(s.names.length
-      ? s.names.sort((a, b) => Boolean(a.player) - Boolean(b.player)).map(nameRow)
-      : [el("li", {}, el("span", { className: "muted" }, "Noch keine. Sie erscheinen, sobald jemand auf dem Server spielt."))]));
+    const open = s.names.filter((n) => !isAlias(n));
+    $("arkAdminNames").replaceChildren(...(open.length
+      ? open.sort((a, b) => Boolean(a.player) - Boolean(b.player)).map(nameRow)
+      : [el("li", {}, el("span", { className: "muted" }, "Gerade keine."))]));
   }
 
   $("arkAdminAdd").addEventListener("submit", async (e) => {

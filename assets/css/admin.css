@@ -370,9 +370,12 @@
 .ark-admin .state-ok{ color: var(--good); font-weight: 650; }
 .ark-admin .state-bad{ color: var(--bad); font-weight: 650; }
 .ark-admin pre{ margin: 10px 0 0; padding: 12px; border-radius: 10px; background: var(--soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
-.ark-admin .ark-admin-member{ grid-template-columns: minmax(120px, 1fr) auto auto auto; }
+.ark-admin .ark-admin-member{ grid-template-columns: minmax(240px, 1fr) 160px auto auto; }
+.ark-admin-names{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ark-admin-names .muted{ grid-column: 1 / -1; }
 .ark-admin-member .input{ min-width: 0; }
-.ark-admin-member > div .input{ width: 100%; font-weight: 650; }
+.ark-admin-member > div .input{ width: 100%; }
+.ark-admin-member > div .input:first-child{ font-weight: 650; }
 .ark-admin-add{ display: flex; gap: 10px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border-strong); }
 .ark-admin-add .input{ flex: 1; min-width: 0; }
 @media (max-width: 760px){

@@ -20,7 +20,7 @@ extraJs: /assets/js/ark-admin.js
 <div class="ark-admin" id="arkAdmin" hidden>
   <section class="card">
     <h2>Spieler und Rollen</h2>
-    <p class="muted">Zum Umbenennen einfach den Namen ändern, Rolle, Haken, Tode und Dinos bleiben erhalten. „Rauswerfen“ ist vorübergehend, „Löschen“ nimmt die Person ganz aus der Liste. Haken bleiben in beiden Fällen bei der Rolle.</p>
+    <p class="muted">Links steht der Klarname, der überall im Plan erscheint, daneben der Alias aus dem Spiel. Trag dort den Steam-Namen ein und, falls er anders ist, auch den Namen der Spielfigur, getrennt durch ein Komma. „Rauswerfen“ ist vorübergehend, „Löschen“ nimmt die Person ganz aus der Liste. Haken bleiben in beiden Fällen bei der Rolle.</p>
     <ul id="arkAdminPlayers"></ul>
     <form class="ark-admin-add" id="arkAdminAdd" autocomplete="off">
       <input class="input" name="name" maxlength="20" required aria-label="Name des neuen Mitglieds" placeholder="Neuer Name" />
@@ -34,8 +34,8 @@ extraJs: /assets/js/ark-admin.js
     <pre id="arkAdminReply" hidden></pre>
   </section>
   <section class="card">
-    <h2>Namen im Spiel</h2>
-    <p class="muted">Ordne jedem Namen einen Spieler zu, dann zählen Tode und gezähmte Dinos richtig. Was vorher passiert ist, wird nachgetragen.</p>
+    <h2>Noch nicht zugeordnete Namen</h2>
+    <p class="muted">Diese Namen waren auf dem Server, stehen aber bei niemandem als Alias. Was vorher passiert ist, wird nach dem Zuordnen nachgetragen.</p>
     <ul id="arkAdminNames"></ul>
   </section>
 </div>
