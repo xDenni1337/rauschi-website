@@ -31,9 +31,11 @@ module.exports = function (eleventyConfig) {
     (items || []).filter((item) => Boolean(item.data.archiviert) === archived)
   );
 
-  // Collection: Projekte (Tag "projekte")
+  // Collection: Projekte (Tag "projekte"), nach Dateiname sortiert (JAHR[-MONAT]-name)
   eleventyConfig.addCollection("projekte", function (collectionApi) {
-    return collectionApi.getFilteredByTag("projekte");
+    return collectionApi
+      .getFilteredByTag("projekte")
+      .sort((a, b) => a.fileSlug.localeCompare(b.fileSlug) || a.inputPath.localeCompare(b.inputPath));
   });
 
   // Wichtig: input=src, includes liegt dann bei src/_includes
