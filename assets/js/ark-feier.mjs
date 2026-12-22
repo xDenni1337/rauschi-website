@@ -1,4 +1,4 @@
-// Töne und Meilenstein-Feier für den ARK-Plan. Die Töne werden im Browser erzeugt, es gibt keine Audiodateien.
+// Töne und Meilenstein-Feier für den ARK-Plan. Bis auf den Todes-Sound werden die Töne im Browser erzeugt.
 import { moving } from "./ark-bewegung.mjs";
 
 let audio = null;
@@ -9,6 +9,26 @@ export function unlockSound() {
   if (!Context) return;
   audio ??= new Context();
   if (audio.state === "suspended") audio.resume().catch(() => {});
+  loadDeath();
+}
+
+// Todes-Sound: wird einmal geladen, sobald der Ton an ist. Herkunft steht in assets/sounds/QUELLEN.md
+let death = null;
+function loadDeath() {
+  death ??= fetch("/assets/sounds/ark-tod.mp3")
+    .then((res) => (res.ok ? res.arrayBuffer() : Promise.reject(new Error("Sound fehlt"))))
+    .then((data) => audio.decodeAudioData(data))
+    .catch(() => { death = null; }); // beim nächsten Klick noch einmal versuchen
+}
+
+export async function playDeath() {
+  if (!ready()) return;
+  const buffer = await death;
+  if (!buffer) return;
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  source.start();
 }
 
 function tone(type, from, to, start, length, volume) {
