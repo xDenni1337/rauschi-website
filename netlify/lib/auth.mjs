@@ -27,7 +27,7 @@ function sign(payload, key) {
   return createHmac("sha256", key).update(payload).digest("base64url");
 }
 
-function safeEqual(a, b) {
+export function safeEqual(a, b) {
   const ab = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
   return ab.length === bb.length && timingSafeEqual(ab, bb);
@@ -58,7 +58,7 @@ export function clearSessionCookie() {
   return `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Strict`;
 }
 
-function readCookie(req, name) {
+export function readCookie(req, name) {
   const header = req.headers.get("cookie") || "";
   for (const part of header.split(";")) {
     const [k, ...rest] = part.trim().split("=");

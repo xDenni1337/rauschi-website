@@ -9,6 +9,15 @@ extraCss: /assets/css/ark.css
 ---
 
 <div class="ark" id="ark">
+  <form class="ark-gate" id="arkGate" autocomplete="off" hidden>
+    <h1>ARK-Plan</h1>
+    <label for="arkCode">Gib den Code eurer Runde ein. Dieses Gerät merkt ihn sich danach.</label>
+    <div class="ark-form-row">
+      <input class="input" id="arkCode" maxlength="60" required autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Zugangscode" />
+      <button class="btn btn-primary" type="submit">Los geht’s</button>
+    </div>
+    <p id="arkGateMsg" role="alert"></p>
+  </form>
   <section class="ark-hero" aria-label="Fortschritt">
     <header class="ark-hero-head">
       <div>

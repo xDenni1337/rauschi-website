@@ -39,6 +39,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   let zenLast = null; // zuletzt im Fokus-Modus abgehakte Aufgabe, für "Zurück"
   let sound = false;
   let beamer = false;
+  let locked = false; // der Zugangscode fehlt oder wurde geändert
   let kickedOut = false; // der Admin hat mich aus dem Plan genommen
   let lastNews = Date.now(); // wann sich zuletzt etwas geändert hat
   let tickerStep = 0;
@@ -104,12 +105,37 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
       body: body ? JSON.stringify(body) : undefined,
     });
     const data = await res.json().catch(() => null);
+    if (res.status === 401) setLocked(true);
     if (!res.ok || !data) throw new Error(data?.error || "Der Server antwortet gerade nicht.");
-    clock = Date.parse(data.now) - Date.now();
+    if (data.now) clock = Date.parse(data.now) - Date.now();
     // Den Stand des Spielservers liefert nur das regelmäßige Abfragen, nicht jede Änderung
     if (state && !("server" in data)) data.server = state.server;
     return data;
   }
+
+  // Ohne Code ist nur die Abfrage zu sehen
+  function setLocked(on) {
+    if (locked === on) return;
+    locked = on;
+    $("ark").classList.toggle("is-locked", on);
+    $("arkGate").hidden = !on;
+    if (on) $("arkCode").focus();
+  }
+
+  $("arkGate").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    $("arkGateMsg").textContent = "";
+    try {
+      await request("POST", { code: "" }, { code: $("arkCode").value });
+      setLocked(false);
+      $("arkCode").value = "";
+      await refresh();
+      centerMap();
+    } catch (err) {
+      $("arkGateMsg").textContent = err instanceof TypeError ? "Keine Verbindung." : err.message;
+      $("arkCode").select();
+    }
+  });
 
   // Was haben die anderen seit dem letzten Stand geschafft?
   function announce(old, next) {
@@ -1381,7 +1407,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   setInterval(() => {
     round++;
     const quiet = state && Date.now() - lastNews > 10 * 60000 && !onServer()?.length;
-    if (!document.hidden && (!quiet || round % 3 === 0)) refresh();
+    if (!document.hidden && !locked && (!quiet || round % 3 === 0)) refresh();
   }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   // Für den Fernseher: /ark/#beamer öffnet direkt die Beamer-Ansicht

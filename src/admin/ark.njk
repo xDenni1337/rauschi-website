@@ -28,6 +28,16 @@ extraJs: /assets/js/ark-admin.js
     </form>
   </section>
   <section class="card">
+    <h2>Zugangscode</h2>
+    <p id="arkAdminCodeState"></p>
+    <form class="ark-admin-code" id="arkAdminCode" autocomplete="off">
+      <input class="input" name="code" minlength="6" maxlength="40" required autocapitalize="off" spellcheck="false" aria-label="Zugangscode" placeholder="Mindestens 6 Zeichen" />
+      <button class="btn btn-primary" type="submit">Speichern</button>
+      <button class="btn btn-ghost" type="button" id="arkAdminCodeOff">Code entfernen</button>
+    </form>
+    <p class="muted">Jeder gibt den Code einmal pro Gerät ein. Groß und klein ist egal. Änderst du ihn, müssen ihn alle neu eingeben. Mach das auch, wenn du jemanden dauerhaft ausschließen willst.</p>
+  </section>
+  <section class="card">
     <h2>Verbindung zum ARK-Server</h2>
     <p id="arkAdminState"></p>
     <button class="btn btn-ghost" type="button" id="arkAdminTest">Verbindung testen</button>

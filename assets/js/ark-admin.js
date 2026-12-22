@@ -113,6 +113,16 @@
     $("arkAdmin").hidden = false;
     $("arkAdminPlayers").replaceChildren(...state.players.map(playerRow));
 
+    $("arkAdminCodeState").className = state.code ? "state-ok" : "state-bad";
+    $("arkAdminCodeState").textContent = state.code
+      ? "Der Plan ist geschützt. Du selbst kommst auch ohne Code rein, solange du hier angemeldet bist."
+      : "Kein Code gesetzt. Zurzeit kann jeder, der die Seite findet, alles ändern.";
+    const codeInput = $("arkAdminCode").elements.code;
+    if (document.activeElement !== codeInput) codeInput.value = state.code ?? "";
+    $("arkAdminCodeOff").hidden = !state.code;
+    $("arkAdminCodeOff").className = "btn btn-ghost" + (asking === "code" ? " is-asking" : "");
+    $("arkAdminCodeOff").textContent = asking === "code" ? "Wirklich entfernen?" : "Code entfernen";
+
     const [cls, text] = s.configured
       ? STATES[s.status] ?? STATES.closed
       : ["state-bad", "Noch nicht eingerichtet. Bei Netlify fehlen ARK_RCON_HOST, ARK_RCON_PORT oder ARK_RCON_PASSWORD. Nach dem Eintragen muss die Seite einmal neu veröffentlicht werden."];
@@ -142,6 +152,19 @@
     await run(() => request("POST", { member: "" }, { name: name.value }));
     if (state.players.length > before) name.value = "";
     name.focus();
+  });
+
+  $("arkAdminCode").addEventListener("submit", (e) => {
+    e.preventDefault();
+    asking = null;
+    document.activeElement.blur();
+    const { code } = e.target.elements;
+    run(() => request("PUT", { code: "" }, { code: code.value }));
+  });
+  $("arkAdminCodeOff").addEventListener("click", () => {
+    const sure = asking === "code";
+    asking = sure ? null : "code";
+    sure ? run(() => request("PUT", { code: "" }, { code: null })) : render();
   });
 
   $("arkAdminTest").addEventListener("click", async () => {

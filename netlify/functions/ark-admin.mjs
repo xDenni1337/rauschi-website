@@ -4,11 +4,13 @@
 //   PUT /api/admin/ark?player=...   -> { kicked } aus dem Plan nehmen oder wieder hereinlassen
 //   PUT /api/admin/ark?name=...     -> { player } Name im Spiel zuordnen, "none" = ignorieren, null = offen
 //   PUT /api/admin/ark?alias=...    -> { aliases } alle Spielnamen eines Mitglieds, auch im Voraus
+//   PUT /api/admin/ark?code         -> { code } gemeinsamen Zugangscode festlegen, null = offen für alle
 //   POST /api/admin/ark?member      -> { name } Mitglied hinzufügen
 //   PATCH /api/admin/ark?member=... -> { name } umbenennen, DELETE löscht es
 //   POST /api/admin/ark             -> Verbindung zum Spielserver testen, liefert dessen Antworten im Klartext
 import { ROLES } from "../../assets/js/ark-plan.mjs";
 import { randomUUID } from "node:crypto";
+import { setCode } from "../lib/ark-access.mjs";
 import { askServer, assignName, matchNames, serverConfig, setAliases } from "../lib/ark-server.mjs";
 import { HttpError, MAX_MEMBERS, failure, isMember, load, update } from "../lib/ark-store.mjs";
 import { isAdmin, json, unauthorized } from "../lib/auth.mjs";
@@ -113,12 +115,13 @@ async function changeAliases(id, { aliases }) {
 }
 
 async function overview() {
-  const [plan, server] = await Promise.all([load(), load("server")]);
+  const [plan, server, access] = await Promise.all([load(), load("server"), load("zugang")]);
   const { status, okAt, checkedAt, logReady, online, names, pending, lines } = server.data;
   return json(200, {
     players: plan.data.members,
     roles: plan.data.roles,
     kicked: plan.data.kicked,
+    code: access.data.code,
     server: {
       configured: Boolean(serverConfig()), status, okAt, checkedAt, logReady, lines,
       online: online.length,
@@ -164,6 +167,7 @@ export default async (req) => {
       await matchNames(members);
     } else if (params.has("role")) await setRole(params.get("role"), body);
     else if (params.has("player")) await setKicked(params.get("player"), body);
+    else if (params.has("code")) await setCode(body.code);
     else if (params.has("alias")) await changeAliases(params.get("alias"), body);
     else if (params.has("name")) {
       const key = params.get("name");
