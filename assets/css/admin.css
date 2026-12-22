@@ -367,6 +367,9 @@
 .ark-admin .input{ width: auto; min-width: 150px; }
 .ark-admin .btn.is-asking{ border-color: var(--bad); background: var(--bad); color: #fff; }
 :root[data-theme="dark"] .ark-admin .btn.is-asking{ color: #2a0a0a; }
+.ark-admin details{ margin-top: 14px; }
+.ark-admin summary{ cursor: pointer; font-weight: 650; }
+.ark-admin details li{ display: block; padding: 8px 0; font-size: 14px; overflow-wrap: anywhere; }
 .ark-admin .state-ok{ color: var(--good); font-weight: 650; }
 .ark-admin .state-bad{ color: var(--bad); font-weight: 650; }
 .ark-admin pre{ margin: 10px 0 0; padding: 12px; border-radius: 10px; background: var(--soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }

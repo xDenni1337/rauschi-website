@@ -123,6 +123,12 @@
     $("arkAdminState").textContent = text + extra;
     $("arkAdminTest").disabled = !s.configured;
 
+    $("arkAdminLines").replaceChildren(...(s.lines.length
+      ? s.lines.toReversed().map((l) => el("li", {},
+        el("span", {}, l.text, el("span", { className: "muted" },
+          `${new Date(l.at).toLocaleString("de-DE", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}, ${l.known ? "erkannt" : "übersprungen"}`))))
+      : [el("li", {}, el("span", { className: "muted" }, "Noch keine."))]));
+
     const open = s.names.filter((n) => !isAlias(n));
     $("arkAdminNames").replaceChildren(...(open.length
       ? open.sort((a, b) => Boolean(a.player) - Boolean(b.player)).map(nameRow)
