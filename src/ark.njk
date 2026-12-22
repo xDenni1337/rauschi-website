@@ -19,6 +19,15 @@ extraCss: /assets/css/ark.css
     </header>
     <div class="ark-totalbar" id="arkTotalBar" aria-hidden="true"></div>
 
+    <div class="ark-tools">
+      <p class="ark-ticker" id="arkTicker"></p>
+      <div class="ark-toolbar">
+        <button type="button" id="arkZenOn">Fokus</button>
+        <button type="button" id="arkBeamerOn">Beamer</button>
+        <button type="button" id="arkSound" aria-pressed="false">Ton aus</button>
+      </div>
+    </div>
+
     <div class="ark-mapwrap" id="arkMapWrap">
       <div class="ark-map">
         <svg viewBox="0 0 920 270" aria-hidden="true">
@@ -48,6 +57,7 @@ extraCss: /assets/css/ark.css
 
     <p class="ark-who" id="arkWho"></p>
     <div class="ark-players" id="arkPlayers"></div>
+    <div class="ark-timers" id="arkTimers"></div>
   </section>
 
   <p class="ark-status" id="arkStatus" role="status">Der Plan wird geladen …</p>
@@ -56,6 +66,9 @@ extraCss: /assets/css/ark.css
   <div class="ark-tabs" id="arkTabs" role="group" aria-label="Bereich" hidden>
     <button type="button" data-tab="plan" aria-pressed="true">Mein Plan</button>
     <button type="button" data-tab="team" aria-pressed="false">Team</button>
+    <button type="button" data-tab="boss" aria-pressed="false">Boss-Check</button>
+    <button type="button" data-tab="dinos" aria-pressed="false">Timer und Dinos</button>
+    <button type="button" data-tab="ruhm" aria-pressed="false">Erfolge</button>
     <button type="button" data-tab="quests" aria-pressed="false">Nebenquests</button>
     <button type="button" data-tab="extra" aria-pressed="false">Extra-Aufgaben <span id="arkExtraCount"></span></button>
     <button type="button" data-tab="hilfe" aria-pressed="false">Spickzettel</button>
@@ -63,7 +76,37 @@ extraCss: /assets/css/ark.css
 
   <div id="tab-plan" hidden></div>
   <div id="tab-team" hidden></div>
+  <div id="tab-boss" hidden></div>
+  <div id="tab-ruhm" hidden></div>
   <div id="tab-quests" hidden></div>
+
+  <div id="tab-dinos" hidden>
+    <form class="card ark-form" id="arkTimerForm" autocomplete="off">
+      <h2>Timer stellen</h2>
+      <p class="muted">Schau im Spiel nach, wie lange es noch dauert. Den Countdown sehen dann alle oben auf der Seite.</p>
+      <div class="ark-fields">
+        <label class="ark-field is-wide"><span>Wofür?</span><input class="input" name="title" maxlength="60" required placeholder="z. B. Rex-Weibchen" /></label>
+        <label class="ark-field"><span>Was passiert?</span><select class="input" name="kind" id="arkTimerKind"></select></label>
+        <label class="ark-field is-small"><span>Stunden</span><input class="input" name="hours" type="number" inputmode="numeric" min="0" max="72" placeholder="0" /></label>
+        <label class="ark-field is-small"><span>Minuten</span><input class="input" name="minutes" type="number" inputmode="numeric" min="0" max="59" placeholder="0" /></label>
+        <button class="btn btn-primary" type="submit">Timer starten</button>
+      </div>
+    </form>
+
+    <form class="card ark-form" id="arkDinoForm" autocomplete="off">
+      <h2 id="arkDinoFormTitle">Dino ins Album eintragen</h2>
+      <div class="ark-fields">
+        <label class="ark-field"><span>Name</span><input class="input" name="name" maxlength="40" required placeholder="z. B. Brunhilde" /></label>
+        <label class="ark-field"><span>Art</span><input class="input" name="species" maxlength="40" required list="arkSpecies" placeholder="z. B. Rex" /></label>
+        <label class="ark-field is-small"><span>Level</span><input class="input" name="level" type="number" inputmode="numeric" min="1" max="999" required /></label>
+        <label class="ark-field"><span>Gehört</span><select class="input" name="owner" id="arkDinoOwner"></select></label>
+        <button class="btn btn-primary" type="submit" id="arkDinoSubmit">Eintragen</button>
+        <button class="btn btn-ghost" type="button" id="arkDinoCancel" hidden>Abbrechen</button>
+      </div>
+      <datalist id="arkSpecies"></datalist>
+    </form>
+    <div id="arkAlbum"></div>
+  </div>
 
   <div id="tab-extra" hidden>
     <p class="ark-intro muted">Für alles, was nicht im Plan steht: selbst eintragen, anderen geben oder offen lassen.</p>
@@ -169,6 +212,8 @@ extraCss: /assets/css/ark.css
     </section>
   </div>
 
+  <section class="ark-zen" id="arkZen" aria-label="Fokus-Modus" hidden></section>
+  <div id="arkFeier" role="dialog" aria-label="Meilenstein geschafft" hidden></div>
   <div class="ark-toasts" id="arkToasts" role="status"></div>
   <noscript><p>Für den Plan muss JavaScript eingeschaltet sein.</p></noscript>
 </div>

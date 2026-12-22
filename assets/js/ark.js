@@ -4,19 +4,29 @@ import {
   MILESTONES, QUESTS, QUEST_LEVELS, ROLES, currentIndex, lookup, milestoneShare, openCount,
   rankHelpers, roleProgress, roleShare, roleTasks, totalShare,
 } from "./ark-plan.mjs";
+import {
+  ACHIEVEMENTS, BOSSES, CAUSES, SPECIES, TEAM_ACHIEVEMENTS, TIMER_KINDS,
+  bossReadiness, earned, gearItems, gearStatus,
+} from "./ark-extras.mjs";
+import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
 
 (() => {
   const API = "/api/ark";
   const KEY = "ark_player";
-  const TABS = ["plan", "team", "quests", "extra", "hilfe"];
+  const SOUND_KEY = "ark_sound";
+  const ZEN_KEY = "ark_fokus";
+  const TABS = ["plan", "team", "boss", "dinos", "ruhm", "quests", "extra", "hilfe"];
   const POLL_MS = 10000;
+  // So lange nach dem Abschluss startet die Feier. Bis dahin haben alle den neuen Stand geladen.
+  const PARTY_DELAY_MS = 12000;
   const $ = (id) => document.getElementById(id);
   const board = $("arkBoard");
   const form = $("arkForm");
   const titleInput = $("arkTitle");
   const status = $("arkStatus");
 
-  let state = null; // { rev, players, tasks, roles, checks, milestones, quests, help }
+  let state = null; // { rev, players, tasks, roles, checks, milestones, quests, help, ... } siehe ark.mjs
+  let clock = 0; // Unterschied zwischen Server- und Geräteuhr in ms, für Timer und Feier
   let me = null;
   let pending = 0; // laufende Änderungen
   let queue = Promise.resolve();
@@ -25,9 +35,23 @@ import {
   let tab = "plan";
   let shown = null; // angesehener Meilenstein (Index), null = der aktuelle
   let pickingRole = false; // Rollenwahl geöffnet, obwohl man schon eine Rolle hat
+  let zen = false; // Fokus-Modus
+  let zenLast = null; // zuletzt im Fokus-Modus abgehakte Aufgabe, für "Zurück"
+  let sound = false;
+  let beamer = false;
+  let tickerStep = 0;
+  let boss = null; // angesehener Boss im Boss-Check, null = der nächste
+  let editDino = null; // id des Dinos, der gerade geändert wird
+  let badges = null; // schon bekannte Erfolge
+  const rung = new Set(); // Timer, die schon gemeldet wurden
+  const partied = new Set(); // Meilensteine, die schon gefeiert wurden
   const openDone = {}; // welche "Erledigt"-Bereiche aufgeklappt sind
 
-  try { me = localStorage.getItem(KEY); } catch (e) {}
+  try {
+    me = localStorage.getItem(KEY);
+    sound = localStorage.getItem(SOUND_KEY) === "an";
+    zen = localStorage.getItem(ZEN_KEY) === "an";
+  } catch (e) {}
 
   // ---------- Hilfen ----------
   function el(tag, props = {}, ...children) {
@@ -77,17 +101,14 @@ import {
     });
     const data = await res.json().catch(() => null);
     if (!res.ok || !data) throw new Error(data?.error || "Der Server antwortet gerade nicht.");
+    clock = Date.parse(data.now) - Date.now();
     return data;
   }
 
   // Was haben die anderen seit dem letzten Stand geschafft?
   function announce(old, next) {
     const fresh = (field) => Object.entries(next[field]).filter(([k, v]) => !old[field][k] && v.by !== me);
-    const [milestone] = fresh("milestones");
-    if (milestone) {
-      const m = MILESTONES.find((x) => x.id === milestone[0]);
-      return toast(`Meilenstein geschafft: ${m.finale.title}`, true);
-    }
+    if (fresh("milestones").length) return; // dafür gibt es die Feier
     const checks = fresh("checks");
     const names = [...new Set(checks.map(([, v]) => nameOf(v.by)))];
     if (checks.length === 1) toast(`${names[0]} hat erledigt: ${lookup(checks[0][0])?.task.title}`);
@@ -95,18 +116,64 @@ import {
     for (const [id, v] of fresh("quests").slice(0, 2)) {
       toast(`${nameOf(v.by)} hat eine Nebenquest geschafft: ${QUESTS.find((q) => q.id === id)?.title}`);
     }
+    const added = (field) => next[field].filter((x) => x.by !== me && !old[field].some((y) => y.id === x.id));
+    for (const d of added("dinos").slice(0, 2)) toast(dinoNews(d));
+    for (const d of added("deaths").slice(0, 2)) toast(deathNews(d));
+  }
+
+  const dinoNews = (d) => `${nameOf(d.by)} hat einen Dino eingetragen: ${d.name} (${d.species}, Level ${d.level})`;
+  const deathNews = (d) => `${nameOf(d.by)} ist gestorben: ${CAUSES.find((c) => c.id === d.cause)?.name ?? "?"}`;
+
+  // Neue Erfolge melden, eigene und die der anderen
+  function announceBadges() {
+    const now = earned(state);
+    const fresh = badges ? [...now].filter((id) => !badges.has(id)) : [];
+    badges = now;
+    for (const key of fresh.slice(0, 3)) {
+      const [id, player] = key.split("@");
+      if (!player) {
+        // Die Erfolge zu Meilensteinen gehen in der Feier auf
+        if (!MILESTONES.some((m) => id === `team-${m.id}`)) toast(`Team-Erfolg: ${TEAM_ACHIEVEMENTS.find((a) => a.id === id).name}`, true);
+        continue;
+      }
+      const { name } = ACHIEVEMENTS.find((a) => a.id === id);
+      if (player === me) toast(`Erfolg freigeschaltet: ${name}`, true);
+      else toast(`${nameOf(player)} hat einen neuen Erfolg: ${name}`);
+    }
+  }
+
+  // Alle zählen auf denselben Zeitpunkt herunter. Wer die Seite erst später öffnet, verpasst die Feier.
+  function startParty() {
+    for (const [id, v] of Object.entries(state.milestones)) {
+      const key = `${id} ${v.at}`;
+      if (partied.has(key)) continue;
+      partied.add(key);
+      const startsAt = Date.parse(v.at) + PARTY_DELAY_MS - clock;
+      const m = MILESTONES.find((x) => x.id === id);
+      if (!m || startsAt < Date.now() - 5000) continue;
+      const next = MILESTONES[MILESTONES.indexOf(m) + 1];
+      celebrate({
+        root: $("arkFeier"),
+        startsAt,
+        title: m.name,
+        text: next ? `${m.finale.title}. Als Nächstes: ${next.name}.` : "Ihr habt ARK durchgespielt. Glückwunsch!",
+        faces: state.players.map(avatar),
+        sound: () => sound,
+      });
+    }
   }
 
   function toast(text, big = false) {
     const node = el("p", { class: "ark-toast" + (big ? " is-big" : "") }, text);
     $("arkToasts").append(node);
+    while ($("arkToasts").children.length > 3) $("arkToasts").firstChild.remove();
     setTimeout(() => node.remove(), big ? 9000 : 6000);
   }
 
   async function refresh() {
     if (pending) return;
     // Eine offene Auswahlliste nicht unter den Fingern wegziehen
-    if (state && document.activeElement?.matches("#arkBoard select")) return;
+    if (state && document.activeElement?.matches("#arkBoard select, #tab-boss select")) return;
     try {
       const data = await request("GET");
       if (pending) return;
@@ -116,7 +183,11 @@ import {
         state = data;
         if (old) announce(old, data);
         if (!state.players.some((p) => p.id === me)) me = null;
-        if (first && me) chosen = new Set([me]);
+        if (first) {
+          if (me) chosen = new Set([me]);
+          $("arkDinoOwner").append(...state.players.map((p) => el("option", { value: p.id }, p.name)), el("option", { value: "" }, "Allen"));
+          $("arkDinoOwner").value = me ?? "";
+        }
         render();
       }
       if (first || status.classList.contains("is-error")) prompt();
@@ -269,6 +340,7 @@ import {
     confirmId = null;
     pickingRole = false;
     shown = null;
+    $("arkDinoOwner").value = id ?? "";
     try { id ? localStorage.setItem(KEY, id) : localStorage.removeItem(KEY); } catch (e) {}
     prompt();
     render();
@@ -483,7 +555,6 @@ import {
 
   function setMilestone(milestone, done) {
     mutate(null, "PUT", { milestone: milestone.id }, { done }).then(() => {
-      if (done) toast(`Meilenstein geschafft: ${milestone.finale.title}`, true);
       shown = null;
       render();
       $("ark").scrollIntoView({ block: "start" });
@@ -599,19 +670,407 @@ import {
     return new Date(iso).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
   }
 
+  // Alles, was passiert ist, das Neueste zuerst
+  function events() {
+    const title = (key) => lookup(key)?.task.title;
+    const stamps = (obj, text) => Object.entries(obj).map(([id, v]) => ({ at: v.at, by: v.by, text: text(id) }));
+    return [
+      ...stamps(state.checks, (key) => title(key) && `${title(key)}`),
+      ...stamps(state.quests, (id) => {
+        const quest = QUESTS.find((q) => q.id === id);
+        return quest && `Nebenquest: ${quest.title}`;
+      }),
+      ...stamps(state.milestones, (id) => `Meilenstein geschafft: ${MILESTONES.find((m) => m.id === id)?.finale.title}`),
+      ...stamps(state.help, (key) => title(key) && `Braucht Hilfe: ${title(key)}`),
+      ...state.dinos.map((d) => ({ at: d.at, by: d.by, text: `Neuer Dino: ${d.name} (${d.species}, Level ${d.level})` })),
+      ...state.deaths.map((d) => ({ at: d.at, by: d.by, text: `Gestorben: ${CAUSES.find((c) => c.id === d.cause)?.name}` })),
+      ...state.timers.filter((t) => remaining(t) <= 0).map((t) => ({ at: t.endsAt, by: t.by, text: timerDone(t) })),
+    ].filter((x) => x.text).sort((a, b) => b.at.localeCompare(a.at));
+  }
+
   function feed() {
-    const entries = [
-      ...Object.entries(state.checks).map(([key, v]) => ({ ...v, text: lookup(key)?.task.title })),
-      ...Object.entries(state.quests).map(([id, v]) => ({ ...v, text: QUESTS.find((q) => q.id === id)?.title })),
-      ...Object.entries(state.milestones).map(([id, v]) => ({ ...v, text: `Meilenstein: ${MILESTONES.find((m) => m.id === id)?.name}` })),
-    ].filter((x) => x.text).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+    const entries = events().slice(0, 6);
     return el("section", { class: "card ark-feed" },
-      el("h3", {}, "Zuletzt geschafft"),
+      el("h3", {}, "Zuletzt passiert"),
       entries.length
         ? el("ul", {}, ...entries.map((x) => el("li", {},
             avatar(state.players.find((p) => p.id === x.by)),
             el("span", {}, x.text, el("span", { class: "ark-task-from muted" }, `${nameOf(x.by)}, ${ago(x.at)}`)))))
         : el("p", { class: "muted" }, "Noch nichts. Wer setzt den ersten Haken?"));
+  }
+
+  // Eine Zeile mit dem Neuesten. Am Beamer wechseln sich die letzten Ereignisse ab.
+  let tickerText = "";
+  function renderTicker() {
+    const list = events().slice(0, 6);
+    const x = list[beamer && list.length ? tickerStep % list.length : 0];
+    const text = x ? `${nameOf(x.by)} · ${x.text}` : "Hier steht, was gerade bei euch passiert.";
+    const time = x ? ago(x.at) : "";
+    if (`${text}${time}` === tickerText) return;
+    const isNew = !tickerText.startsWith(text);
+    tickerText = `${text}${time}`;
+    const line = el("span", { class: isNew ? "is-new" : "" }, text);
+    $("arkTicker").replaceChildren(...(x ? [avatar(state.players.find((p) => p.id === x.by))] : []), line, el("time", {}, time));
+  }
+
+  // ---------- Timer ----------
+  const remaining = (timer) => Date.parse(timer.endsAt) - (Date.now() + clock);
+  const timerDone = (t) => `${t.title} ${TIMER_KINDS.find((k) => k.id === t.kind)?.done ?? "ist fertig"}`;
+
+  function countdown(ms) {
+    if (ms <= 0) return "Fertig";
+    const s = Math.ceil(ms / 1000);
+    const two = (n) => String(n).padStart(2, "0");
+    const h = Math.floor(s / 3600);
+    return h ? `${h}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+  }
+
+  function timerChips(prefix) {
+    return [...state.timers].sort((a, b) => a.endsAt.localeCompare(b.endsAt)).map((t) => {
+      const left = remaining(t);
+      const kind = TIMER_KINDS.find((k) => k.id === t.kind);
+      const share = 1 - Math.max(0, left) / (Date.parse(t.endsAt) - Date.parse(t.at));
+      const chip = el("div", { class: "ark-timer" + (left <= 0 ? " is-over" : ""), data: { timer: t.id } },
+        el("span", { class: "ark-timer-left" }, countdown(left)),
+        el("span", { class: "ark-timer-text" }, t.title, el("span", {}, left <= 0 ? kind.done : `${kind.name}, von ${nameOf(t.by)}`)),
+        left <= 0 && me && ["zaehmen", "brueten"].includes(t.kind)
+          ? el("button", { type: "button", data: { focus: `${prefix}album-${t.id}` }, onclick: () => timerToAlbum(t) }, "Ins Album") : null,
+        me ? el("button", {
+          type: "button", class: "ark-timer-x", data: { focus: `${prefix}timer-${t.id}` },
+          "aria-label": `Timer „${t.title}“ löschen`, onclick: () => removeTimer(t),
+        }, "×") : null);
+      chip.style.setProperty("--share", share);
+      return chip;
+    });
+  }
+
+  function removeTimer(t) {
+    mutate(() => { state.timers = state.timers.filter((x) => x.id !== t.id); }, "DELETE", { timer: t.id }, {}).catch(() => {});
+  }
+
+  function timerToAlbum(t) {
+    setZen(false);
+    setBeamer(false);
+    tab = "dinos";
+    removeTimer(t);
+    fillDinoForm({ name: "", species: "", level: "", owner: t.by }, null);
+    say(`Trag „${t.title}“ jetzt mit Name, Art und Level ein.`);
+    const field = $("arkDinoForm").elements.name;
+    field.scrollIntoView({ block: "center" });
+    field.focus({ preventScroll: true });
+  }
+
+  // Jede Sekunde: nur die Zahlen ändern, nicht alles neu zeichnen
+  function tick() {
+    if (!state) return;
+    let over = false;
+    for (const t of state.timers) {
+      const left = remaining(t);
+      for (const chip of document.querySelectorAll(`#ark [data-timer="${t.id}"]`)) {
+        chip.firstChild.textContent = countdown(left);
+        chip.style.setProperty("--share", 1 - Math.max(0, left) / (Date.parse(t.endsAt) - Date.parse(t.at)));
+      }
+      if (left > 0 || rung.has(t.id)) continue;
+      rung.add(t.id);
+      over = true;
+      if (left > -60000) {
+        toast(timerDone(t), true);
+        if (sound) playChime();
+      }
+    }
+    if (over && !document.activeElement?.matches("#ark select")) render();
+  }
+
+  // ---------- Dino-Album ----------
+  function fillDinoForm(dino, id) {
+    const f = $("arkDinoForm").elements;
+    for (const field of ["name", "species", "level"]) f[field].value = dino[field];
+    f.owner.value = dino.owner ?? "";
+    editDino = id;
+    render();
+  }
+
+  function album() {
+    const list = [...state.dinos].sort((a, b) => b.level - a.level);
+    const species = new Set(list.map((d) => d.species.toLowerCase())).size;
+    if (!list.length) return [el("p", { class: "ark-empty muted" }, "Noch keine Dinos. Der erste gezähmte Dodo zählt auch.")];
+    return [
+      el("h2", { class: "ark-others" }, `Unser Album: ${list.length} ${list.length === 1 ? "Dino" : "Dinos"}, ${species} ${species === 1 ? "Art" : "Arten"}`),
+      el("div", { class: "ark-album" }, ...list.map((d) => {
+        const owner = state.players.find((p) => p.id === d.owner);
+        const asking = confirmId === d.id;
+        return el("article", { class: "ark-dino", data: { player: d.owner ?? "" } },
+          el("div", { class: "ark-dino-top" },
+            el("span", { class: "ark-dino-level" }, el("span", {}, "Level"), String(d.level)),
+            el("span", {}, owner ? owner.name : "Gehört allen")),
+          el("div", { class: "ark-dino-body" },
+            el("h3", {}, d.name),
+            el("p", { class: "muted" }, d.species),
+            me ? el("div", { class: "ark-task-actions" },
+              el("button", { type: "button", class: "ark-small", data: { focus: `dino-edit-${d.id}` }, onclick: () => {
+                fillDinoForm(d, d.id);
+                $("arkDinoForm").scrollIntoView({ block: "center" });
+                $("arkDinoForm").elements.level.focus({ preventScroll: true });
+              } }, "Ändern"),
+              el("button", {
+                type: "button", class: "ark-small ark-delete" + (asking ? " is-asking" : ""), data: { focus: `dino-del-${d.id}` },
+                "aria-label": asking ? `${d.name} wirklich löschen` : `${d.name} löschen`,
+                onclick: () => {
+                  confirmId = asking ? null : d.id;
+                  if (!asking) return render();
+                  if (editDino === d.id) editDino = null;
+                  mutate(() => { state.dinos = state.dinos.filter((x) => x.id !== d.id); }, "DELETE", { dino: d.id }, {}).catch(() => {});
+                },
+              }, asking ? "Löschen?" : "×")) : null));
+      })),
+    ];
+  }
+
+  function renderDinos() {
+    $("arkTimerForm").hidden = $("arkDinoForm").hidden = !me;
+    $("arkDinoFormTitle").textContent = editDino ? "Dino ändern" : "Dino ins Album eintragen";
+    $("arkDinoSubmit").textContent = editDino ? "Speichern" : "Eintragen";
+    $("arkDinoCancel").hidden = !editDino;
+    $("arkAlbum").replaceChildren(...(tab === "dinos" ? album() : []));
+  }
+
+  // ---------- Boss-Check ----------
+  function setGear(key, fields) {
+    mutate(() => { state.gear = { ...state.gear, [key]: { ...state.gear[key], ...fields } }; }, "PUT", { gear: key }, fields).catch(() => {});
+  }
+
+  function gearRow(item) {
+    const s = gearStatus(item, state);
+    const button = (text, label, have) => el("button", {
+      type: "button", class: "ark-small", disabled: !me || have < 0 || have > s.need, "aria-label": `${item.title}: ${label}`,
+      data: { focus: `gear-${label}-${item.key}` }, onclick: () => setGear(item.key, { have }),
+    }, text);
+    // Bei großen Mengen in größeren Schritten
+    const step = s.need > 20 ? 10 : 1;
+    const amount = s.need === 1
+      ? el("input", { type: "checkbox", checked: s.ready, disabled: !me, data: { focus: `gear-${item.key}` }, "aria-label": item.title, onchange: (e) => setGear(item.key, { have: e.target.checked ? 1 : 0 }) })
+      : el("div", { class: "ark-step" },
+          button("−", "weniger", s.have > 0 ? Math.max(0, s.have - step) : -1),
+          el("span", {}, `${s.have} / ${s.need}`),
+          button("+", "mehr", s.have < s.need ? Math.min(s.need, s.have + step) : s.need + 1));
+    const who = el("select", {
+      class: "ark-small", disabled: !me, "aria-label": `Wer kümmert sich um: ${item.title}`, data: { focus: `gearwho-${item.key}` },
+      onchange: (e) => { const { value } = e.target; e.target.blur(); setGear(item.key, { who: value }); },
+    }, s.who ? null : el("option", { value: "" }, item.role ? "Noch niemand" : "Alle"), ...state.players.map((p) => el("option", { value: p.id }, p.name)));
+    who.value = s.who ?? "";
+    const note = [item.how, s.auto ? "im Plan abgehakt" : ""].filter(Boolean).join(", ");
+    return el("li", { class: "ark-gear" + (s.ready ? " is-done" : "") },
+      amount,
+      el("span", { class: "ark-gear-text" }, item.title, note ? el("span", { class: "muted" }, note) : null),
+      who);
+  }
+
+  function bossTab() {
+    const next = BOSSES.find((b) => !state.milestones[b.milestone]) ?? BOSSES.at(-1);
+    const b = BOSSES.find((x) => x.id === boss) ?? next;
+    const { done, total } = bossReadiness(b, state);
+    const missing = gearItems(b).filter((item) => !gearStatus(item, state).ready);
+    const beaten = Boolean(state.milestones[b.milestone]);
+    const byPlayer = state.players
+      .map((p) => ({ p, items: missing.filter((item) => gearStatus(item, state).who === p.id) }))
+      .filter((x) => x.items.length);
+    return [
+      el("div", { class: "ark-chips ark-bosses" }, ...BOSSES.map((x) => {
+        const r = bossReadiness(x, state);
+        return el("button", {
+          type: "button", class: "ark-chip", "aria-pressed": String(x === b), data: { focus: `boss-${x.id}` },
+          onclick: () => { boss = x.id; render(); },
+        }, `${x.name} · ${state.milestones[x.milestone] ? "besiegt" : `${r.done} von ${r.total}`}`);
+      })),
+      el("div", { class: "ark-mhead" },
+        el("h2", {}, beaten ? `${b.name} ist besiegt` : missing.length ? `${b.name}: noch ${missing.length} ${missing.length === 1 ? "Punkt" : "Punkte"} offen` : `${b.name}: Ihr seid bereit!`),
+        el("p", { class: "muted" }, "Was ihr im Plan abhakt, zählt hier von selbst mit. Den Rest tragt ihr hier ein."),
+        bar({ done, total }, `boss-${b.id}`)),
+      el("div", { class: "ark-plan" },
+        el("div", { class: "ark-side" }, ...Object.entries(b.groups).map(([name, items]) =>
+          el("section", { class: "card" }, el("h3", { class: "ark-col-title" }, name),
+            el("ul", { class: "ark-list" }, ...gearItems(b).filter((item) => items.some((x) => x.id === item.id)).map(gearRow))))),
+        beaten ? null : el("section", { class: "ark-finale" + (missing.length ? "" : " is-ready") },
+          el("h3", {}, missing.length ? "Wer muss noch was?" : "Alles bereit"),
+          ...(missing.length ? [] : [el("p", {}, "Schaut noch einmal in euren Meilenstein und legt los.")]),
+          ...byPlayer.map(({ p, items }) => el("div", { class: "ark-todo" }, avatar(p),
+            el("div", {}, el("strong", {}, p.name), el("ul", {}, ...items.map((item) => el("li", {}, item.title)))))),
+          missing.some((item) => !gearStatus(item, state).who)
+            ? el("div", { class: "ark-todo" }, el("span", { class: "ark-avatar is-empty", "aria-hidden": "true" }, "?"),
+                el("div", {}, el("strong", {}, "Alle oder noch niemand"), el("ul", {}, ...missing.filter((item) => !gearStatus(item, state).who).map((item) => el("li", {}, item.title)))))
+            : null)),
+    ];
+  }
+
+  // ---------- Erfolge und Todeszähler ----------
+  const badge = (a, got) => el("span", { class: "ark-badge" + (got ? " is-on" : ""), "aria-hidden": "true" }, a.sign);
+
+  function die(cause) {
+    const death = { id: "neu", by: me, cause, at: new Date().toISOString() };
+    mutate(() => { state.deaths = [...state.deaths, death]; }, "POST", { death: "" }, { cause }).catch(() => {});
+  }
+
+  function deathCard() {
+    const rows = state.players.map((p) => {
+      const list = state.deaths.filter((d) => d.by === p.id);
+      const top = CAUSES.map((c) => ({ c, n: list.filter((d) => d.cause === c.id).length })).sort((a, b) => b.n - a.n)[0];
+      return { p, n: list.length, top };
+    }).sort((a, b) => b.n - a.n);
+    const max = Math.max(1, rows[0].n);
+    const last = state.deaths.filter((d) => d.by === me).at(-1);
+    return el("section", { class: "card ark-deaths" },
+      el("h2", { class: "ark-col-title" }, "Todeszähler"),
+      el("ol", {}, ...rows.map(({ p, n, top }) => el("li", {},
+        avatar(p),
+        el("div", {},
+          el("span", { class: "ark-death-name" }, el("strong", {}, p.name), el("span", { class: "muted" }, n ? `meistens: ${top.c.name}` : "lebt noch")),
+          bar({ done: n, total: max }, `tod-${p.id}`, p.id)),
+        el("strong", { class: "ark-death-n" }, String(n))))),
+      me ? el("p", { class: "ark-label" }, "Du bist gestorben? Woran? ", el("span", { class: "muted" }, "Antippen zählt sofort.")) : null,
+      me ? el("div", { class: "ark-chips" }, ...CAUSES.map((c) =>
+        el("button", { type: "button", class: "ark-chip", data: { focus: `tod-${c.id}` }, onclick: () => die(c.id) }, c.name))) : null,
+      me && last && last.id !== "neu" ? el("p", { class: "ark-undo muted" }, `Dein letzter Tod: ${CAUSES.find((c) => c.id === last.cause)?.name}, ${ago(last.at)}. `,
+        el("button", { type: "button", class: "ark-link", data: { focus: "tod-undo" }, onclick: () =>
+          mutate(() => { state.deaths = state.deaths.filter((d) => d.id !== last.id); }, "DELETE", { death: last.id }, {}).catch(() => {}) }, "Zurücknehmen")) : null);
+  }
+
+  function ruhmTab() {
+    const team = TEAM_ACHIEVEMENTS.filter((a) => a.value(state) >= a.goal).length;
+    return [
+      el("div", { class: "ark-plan" },
+        el("section", { class: "card" },
+          el("h2", { class: "ark-col-title" }, "Erfolge für jeden"),
+          el("ul", { class: "ark-badges" }, ...ACHIEVEMENTS.map((a) => {
+            const has = state.players.filter((p) => a.value(state, p.id) >= a.goal);
+            const mine = me ? Math.min(a.goal, a.value(state, me)) : 0;
+            const got = has.some((p) => p.id === me);
+            return el("li", {}, badge(a, me ? got : has.length),
+              el("div", {}, el("strong", {}, a.name), el("span", { class: "muted" }, a.text + (me && !got && a.goal > 1 ? ` (${mine} von ${a.goal})` : ""))),
+              el("span", { class: "ark-owners" }, ...has.map(avatar), has.length ? el("span", { class: "ark-sr" }, `Geschafft von ${has.map((p) => p.name).join(", ")}`) : null));
+          }))),
+        el("div", { class: "ark-side" },
+          deathCard(),
+          el("section", { class: "card" },
+            el("h2", { class: "ark-col-title" }, `Team-Erfolge: ${team} von ${TEAM_ACHIEVEMENTS.length}`),
+            el("ul", { class: "ark-badges" }, ...TEAM_ACHIEVEMENTS.map((a) => {
+              const value = a.value(state);
+              return el("li", {}, badge(a, value >= a.goal),
+                el("div", {}, el("strong", {}, a.name), el("span", { class: "muted" }, a.text + (value < a.goal && a.goal > 1 ? ` (${value} von ${a.goal})` : ""))));
+            }))))),
+    ];
+  }
+
+  // ---------- Fokus-Modus, Beamer, Ton ----------
+  const remember = (key, on) => { try { on ? localStorage.setItem(key, "an") : localStorage.removeItem(key); } catch (e) {} };
+
+  // Den Bildschirm nicht ausgehen lassen, solange Fokus oder Beamer laufen
+  let lock = null;
+  async function keepAwake() {
+    const want = (zen || beamer) && !document.hidden;
+    try {
+      if (want && (!lock || lock.released)) lock = await navigator.wakeLock?.request("screen");
+      else if (!want && lock) { await lock.release(); lock = null; }
+    } catch (e) {} // zum Beispiel im Energiesparmodus nicht erlaubt
+  }
+
+  function setZen(on) {
+    if (zen === on) return;
+    zen = on;
+    zenLast = null;
+    remember(ZEN_KEY, on);
+    render();
+    keepAwake();
+    (on ? document.querySelector('[data-focus="zen-off"]') : $("arkZenOn"))?.focus({ preventScroll: true });
+  }
+
+  function setBeamer(on) {
+    if (beamer === on) return;
+    beamer = on;
+    document.documentElement.classList.toggle("ark-beamer", on);
+    $("arkBeamerOn").textContent = on ? "Beamer beenden" : "Beamer";
+    if (on) {
+      setZen(false);
+      document.documentElement.requestFullscreen?.().catch(() => {}); // ohne Vollbild geht es auch
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    }
+    tickerText = "";
+    if (state) render();
+    keepAwake();
+  }
+
+  function setSound(on) {
+    sound = on;
+    remember(SOUND_KEY, on);
+    if (on) {
+      unlockSound();
+      setTimeout(playChime, 80);
+    }
+    renderSound();
+    render();
+  }
+
+  function renderSound() {
+    $("arkSound").textContent = sound ? "Ton an" : "Ton aus";
+    $("arkSound").setAttribute("aria-pressed", String(sound));
+  }
+
+  function renderZen() {
+    const root = $("arkZen");
+    root.hidden = !zen;
+    document.documentElement.classList.toggle("ark-zen-on", zen);
+    // Was unter dem Fokus-Modus liegt, ist auch mit der Tastatur nicht erreichbar
+    const behind = [...document.querySelectorAll(".site-header, .site-footer"), ...[...$("ark").children].filter((x) => x !== root && x.id !== "arkFeier" && x.id !== "arkToasts")];
+    for (const node of behind) node.inert = zen;
+    if (!zen) return root.replaceChildren();
+
+    const role = me && roleOf(me);
+    const now = Math.min(current(), MILESTONES.length - 1);
+    const m = MILESTONES[now];
+    const off = el("button", { type: "button", class: "ark-zen-off", data: { focus: "zen-off" }, onclick: () => setZen(false) }, "Fokus beenden");
+    if (!role) {
+      return root.replaceChildren(
+        el("header", { class: "ark-zen-head" }, el("h2", {}, "Fokus-Modus"), off),
+        el("p", { class: "ark-zen-empty" }, me ? "Such dir zuerst eine Rolle aus. Danach stehen hier deine nächsten drei Aufgaben." : "Sag zuerst, wer du bist, und such dir eine Rolle aus."));
+    }
+
+    const p = roleProgress(m, role.id, state);
+    const won = current() === MILESTONES.length;
+    const open = won ? [] : roleTasks(m, role.id).filter((task) => !state.checks[task.key]);
+    const teamOpen = openCount(m, state.checks);
+    const undo = zenLast && state.checks[zenLast] && !state.milestones[m.id] ? lookup(zenLast) : null;
+    const helping = Object.entries(state.help).find(([, h]) => h.helper === me);
+    const wanted = Object.entries(state.help).find(([key, h]) => !h.helper && h.by !== me && rankHelpers(key, state)[0]?.player === me);
+
+    const items = open.slice(0, 3).map((task) => {
+      const asked = state.help[task.key];
+      return el("li", {},
+        el("label", {},
+          el("input", { type: "checkbox", data: { focus: `zen-${task.key}` }, onchange: () => { zenLast = task.key; setCheck(task.key, true); } }),
+          el("span", {}, el("strong", {}, task.title), el("span", {}, task.how))),
+        el("button", { type: "button", class: "ark-zen-ask", data: { focus: `zenask-${task.key}` }, "aria-pressed": String(Boolean(asked)), onclick: () => (asked ? closeHelp(task.key) : askHelp(task.key)) },
+          asked ? (asked.helper ? `${nameOf(asked.helper)} hilft` : "Hilfe gesucht") : "Hilfe"));
+    });
+
+    root.replaceChildren(...[
+      el("header", { class: "ark-zen-head" },
+        el("div", {}, el("p", {}, `${role.name} · Meilenstein ${now + 1}: ${m.name}`), el("h2", {}, `${p.done} von ${p.total} erledigt`)),
+        off),
+      bar(p, "zen", me),
+      wanted || helping ? el("div", { class: "ark-zen-help" },
+        el("span", {}, wanted ? `${nameOf(wanted[1].by)} braucht dich: ${lookup(wanted[0])?.task.title}` : `Du hilfst ${nameOf(helping[1].by)}: ${lookup(helping[0])?.task.title}`),
+        wanted
+          ? el("button", { type: "button", data: { focus: "zen-join" }, onclick: () => joinHelp(wanted[0]) }, "Ich helfe")
+          : el("button", { type: "button", data: { focus: "zen-close" }, onclick: () => closeHelp(helping[0]) }, "Fertig geholfen")) : null,
+      items.length
+        ? el("ol", { class: "ark-zen-list" }, ...items)
+        : el("div", { class: "ark-zen-empty" },
+            el("p", {}, won ? "Ihr habt ARK durchgespielt." : teamOpen ? `Du bist fertig. Im Team ${teamOpen === 1 ? "ist noch 1 Aufgabe" : `sind noch ${teamOpen} Aufgaben`} offen, frag die anderen.` : `Alles bereit: ${m.finale.title}`),
+            !won && !teamOpen ? el("button", { type: "button", class: "btn btn-primary", data: { focus: "zen-finish" }, onclick: () => setMilestone(m, true) }, "Wir haben es geschafft") : null),
+      el("footer", { class: "ark-zen-foot" },
+        undo ? el("p", {}, `Erledigt: ${undo.task.title} `, el("button", { type: "button", class: "ark-link", data: { focus: "zen-undo" }, onclick: () => { setCheck(zenLast, false); zenLast = null; } }, "Zurück")) : null,
+        el("div", { class: "ark-timers" }, ...timerChips("zen-"))),
+    ].filter(Boolean));
   }
 
   function questsTab() {
@@ -741,12 +1200,20 @@ import {
     renderHero();
     renderPlayers();
     renderHelp();
+    renderTicker();
+    $("arkTimers").replaceChildren(...timerChips(""));
     renderTabs();
     renderForm();
     $("tab-plan").replaceChildren(...(tab === "plan" ? planTab() : []).filter(Boolean));
     $("tab-team").replaceChildren(...(tab === "team" ? teamTab() : []).filter(Boolean));
     $("tab-quests").replaceChildren(...(tab === "quests" ? questsTab() : []));
+    $("tab-boss").replaceChildren(...(tab === "boss" ? bossTab() : []));
+    $("tab-ruhm").replaceChildren(...(tab === "ruhm" ? ruhmTab() : []));
+    renderDinos();
     renderBoard();
+    renderZen();
+    announceBadges();
+    startParty();
 
     if (focus) document.querySelector(`#ark [data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
   }
@@ -803,7 +1270,55 @@ import {
     wrap.scrollLeft = (x / 920) * wrap.scrollWidth - wrap.clientWidth / 2;
   }
 
+  // Feste Formulare: Sie stehen im HTML, damit das Neuzeichnen keine Eingaben löscht
+  $("arkTimerKind").append(...TIMER_KINDS.map((k) => el("option", { value: k.id }, k.name)));
+  $("arkSpecies").append(...SPECIES.map((name) => el("option", { value: name })));
+
+  $("arkTimerForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const minutes = Number(f.hours.value || 0) * 60 + Number(f.minutes.value || 0);
+    if (!minutes) {
+      say("Bitte eintragen, wie lange es dauert.", true);
+      return f.minutes.focus();
+    }
+    mutate(null, "POST", { timer: "" }, { title: f.title.value, kind: f.kind.value, minutes }).then(() => {
+      for (const field of ["title", "hours", "minutes"]) f[field].value = "";
+      toast("Der Timer läuft.");
+    }, () => {});
+  });
+
+  $("arkDinoForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const f = e.target.elements;
+    const dino = { name: f.name.value, species: f.species.value, level: Number(f.level.value), owner: f.owner.value || null };
+    const id = editDino;
+    mutate(null, id ? "PATCH" : "POST", { dino: id ?? "" }, dino).then(() => fillDinoForm({ name: "", species: "", level: "", owner: me }, null), () => {});
+  });
+  $("arkDinoCancel").addEventListener("click", () => fillDinoForm({ name: "", species: "", level: "", owner: me }, null));
+
+  $("arkZenOn").addEventListener("click", () => setZen(true));
+  $("arkBeamerOn").addEventListener("click", () => setBeamer(!beamer));
+  $("arkSound").addEventListener("click", () => setSound(!sound));
+  renderSound();
+  document.addEventListener("pointerdown", () => { if (sound) unlockSound(); });
+  document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setBeamer(false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (beamer) setBeamer(false);
+    else if (zen) setZen(false);
+  });
+  document.addEventListener("visibilitychange", keepAwake);
+
+  setInterval(tick, 1000);
+  setInterval(() => {
+    tickerStep++;
+    if (state) renderTicker();
+  }, 7000);
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+  // Für den Fernseher: /ark/#beamer öffnet direkt die Beamer-Ansicht
+  if (location.hash === "#beamer") setBeamer(true);
+  keepAwake();
   refresh().then(centerMap);
 })();
