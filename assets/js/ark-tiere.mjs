@@ -1,0 +1,93 @@
+// Silhouetten für den ARK-Plan, alle selbst gezeichnet, Blick nach rechts, Fläche 200 x 120.
+// Teile: [Name, Pfad]. Die Namen bekommen in ark.css ihre Bewegung.
+const NS = "http://www.w3.org/2000/svg";
+
+export const ANIMALS = {
+  rex: [
+    ["tail", "M74 44C52 40 30 46 4 62C30 60 52 64 76 74Z"],
+    ["leg-far", "M92 66C88 82 80 86 84 96L78 110H98L96 104C92 96 104 86 110 70Z"],
+    ["body", "M62 46C78 38 98 38 112 34C120 24 128 12 146 10C164 8 184 14 188 24C189 29 188 32 186 34L156 38L182 42C178 51 160 54 146 52C140 62 132 74 118 80C100 86 78 82 66 72C58 64 56 52 62 46Z"],
+    ["arm", "M126 64C132 66 136 68 136 74L141 76L135 79L131 74C128 73 124 72 121 70Z"],
+    ["leg", "M76 60C70 78 64 84 70 95L64 110H86L83 103C78 95 92 86 100 66Z"],
+    ["eye", "M150 20a3 3 0 1 0 .1 0Z"],
+  ],
+  ankylo: [
+    ["tail", "M50 66C36 66 26 62 16 54C12 46 2 48 2 57C2 66 10 70 18 67C28 76 40 82 54 82Z"],
+    ["leg-far", "M66 80L62 106H78L82 82ZM130 80L132 106H148L146 78Z"],
+    ["body", "M42 72C42 54 52 46 58 45L62 34L70 42L78 28L86 39L96 25L104 38L114 27L120 41L131 33L134 46C142 48 148 52 152 57L160 50L163 58C176 60 186 66 188 74C188 80 180 84 168 84C160 86 154 86 148 88C120 96 70 96 52 88C44 84 42 80 42 72Z"],
+    ["leg", "M54 82L48 108H67L74 86ZM118 86L118 108H137L140 84Z"],
+    ["eye", "M170 66a2.6 2.6 0 1 0 .1 0Z"],
+  ],
+  bronto: [
+    ["tail", "M58 58C40 60 22 74 2 90C26 86 46 82 62 78Z"],
+    ["leg-far", "M72 76L74 110H86L88 78ZM114 76L118 110H130L128 74Z"],
+    ["body", "M48 66C56 50 78 44 100 48C116 50 124 46 132 34C140 20 150 8 164 5C176 3 190 8 190 14C190 19 178 20 168 20C156 24 152 38 146 52C142 66 134 78 120 82C98 88 66 88 54 80C48 76 46 72 48 66Z"],
+    ["leg", "M58 76L56 110H70L76 80ZM100 80L102 110H116L118 78Z"],
+    ["eye", "M171 9a2.4 2.4 0 1 0 .1 0Z"],
+  ],
+  ptero: [
+    ["wing-far", "M100 60C108 40 124 22 150 8C146 28 136 48 118 66Z"],
+    ["body", "M62 66C76 58 96 54 116 54C124 46 130 44 138 44C130 40 122 34 112 24C128 28 142 34 150 42C164 46 178 52 196 62C178 62 162 62 148 60C138 68 122 74 104 76C88 78 74 76 58 82C64 76 62 72 50 72C54 68 58 66 62 66Z"],
+    ["wing", "M112 60C96 44 74 26 30 14C40 30 46 40 48 54C60 52 74 58 88 70Z"],
+    ["eye", "M144 47a2.2 2.2 0 1 0 .1 0Z"],
+  ],
+  // Ei mit Baby, das herausschaut
+  egg: [
+    ["nest", "M34 104C50 92 74 98 100 96C128 98 150 92 166 104C172 114 146 118 100 118C54 118 28 114 34 104Z"],
+    ["baby", "M84 76C80 58 84 42 96 36C106 30 122 32 132 40C138 45 138 50 134 52L112 55C112 62 114 68 116 78Z"],
+    ["shell", "M66 74L76 66L84 76L93 65L102 76L111 66L120 76L128 67L134 74C136 94 122 110 100 110C78 110 64 94 66 74Z"],
+    ["eye", "M112 40a3 3 0 1 0 .1 0Z"],
+  ],
+};
+
+// Bosse, Fläche 200 x 140, Blick nach vorn oder nach links zu den Spielern
+export const BOSSES = {
+  spider: {
+    body: "M100 44C120 44 132 58 132 76C132 92 122 102 112 104C110 114 90 114 88 104C78 102 68 92 68 76C68 58 80 44 100 44Z"
+      + "M74 66L44 34L16 60L8 104L20 64L44 46L70 78ZM70 80L36 62L16 96L18 132L26 98L40 76L70 90ZM72 92L48 92L36 114L42 136L46 114L54 102L78 100Z"
+      + "M126 66L156 34L184 60L192 104L180 64L156 46L130 78ZM130 80L164 62L184 96L182 132L174 98L160 76L130 90ZM128 92L152 92L164 114L158 136L154 114L146 102L122 100Z"
+      + "M80 50L56 14L38 22L58 24L78 60ZM120 50L144 14L162 22L142 24L122 60Z",
+    eyes: "M90 92a3 3 0 1 0 .1 0ZM110 92a3 3 0 1 0 .1 0ZM83 85a2 2 0 1 0 .1 0ZM117 85a2 2 0 1 0 .1 0Z",
+  },
+  ape: {
+    body: "M100 12C116 12 126 22 126 36C126 40 125 43 124 46C146 48 164 60 170 80C176 98 178 116 172 132H146C150 118 148 106 142 96C140 112 138 124 138 136H108L104 116H96L92 136H62C62 124 60 112 58 96C52 106 50 118 54 132H28C22 116 24 98 30 80C36 60 54 48 76 46C75 43 74 40 74 36C74 22 84 12 100 12Z",
+    eyes: "M91 31a3 3 0 1 0 .1 0ZM109 31a3 3 0 1 0 .1 0Z",
+  },
+  dragon: {
+    body: "M96 62C92 48 82 38 68 34L60 24L58 34C46 34 34 40 26 50L48 52L30 60C42 66 56 64 66 62C72 72 74 82 74 92C78 112 96 124 118 120C134 134 160 138 190 126C168 126 152 118 142 106C146 92 142 78 130 68C124 62 110 60 96 62Z"
+      + "M98 66C96 40 108 16 142 2C140 18 146 26 160 26C156 38 162 46 178 48C166 56 164 66 168 78C150 70 128 72 116 88Z"
+      + "M84 104L74 126L68 136H86L98 116Z",
+    eyes: "M53 44a2.8 2.8 0 1 0 .1 0Z",
+  },
+  overseer: {
+    body: "M100 14L134 62L100 126L66 62Z M46 44L58 66L46 90L34 66Z M154 44L166 66L154 90L142 66Z M22 62L28 72L22 84L16 72Z M178 62L184 72L178 84L172 72Z",
+    eyes: "M100 52L110 66L100 82L90 66Z",
+  },
+};
+
+export function animal(name) {
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 200 120");
+  svg.setAttribute("class", `ark-tier is-${name}`);
+  svg.setAttribute("aria-hidden", "true");
+  for (const [part, d] of ANIMALS[name]) {
+    const path = document.createElementNS(NS, "path");
+    path.setAttribute("d", d);
+    path.setAttribute("class", `t-${part}`);
+    svg.append(path);
+  }
+  return svg;
+}
+
+// 2 = Alpha im dritten Meilenstein, 3 bis 6 = die Bosse
+export const BOSS_OF = [null, null, "alpha", "spider", "ape", "dragon", "overseer"];
+
+export function bossPaths(name) {
+  if (name !== "alpha") return { ...BOSSES[name], width: 200, height: 140, mirror: false };
+  const parts = ANIMALS.rex;
+  return {
+    body: parts.filter(([part]) => part !== "eye").map(([, d]) => d).join(""),
+    eyes: parts.find(([part]) => part === "eye")[1],
+    width: 200, height: 120, mirror: true,
+  };
+}
