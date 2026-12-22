@@ -47,10 +47,11 @@ const EMPTY_PLAN = {
 // checkedAt: letzte Abfrage (ms), status: siehe ark-server.mjs, logReady: Spielprotokoll kam schon einmal an
 // names:     Name im Spiel (klein geschrieben) -> { name, player, typed }, player null = noch unbekannt, "none" = ignorieren,
 //            typed = vom Admin als Alias eingetragen
+// lines:     letzte Protokollzeilen [{ at, text, known }], nur für die Admin-Ansicht
 // seen:      schon verarbeitete Protokollzeilen, pending: Tode und Zähmungen von noch unbekannten Namen
 const EMPTY_SERVER = {
   rev: 0, checkedAt: 0, okAt: 0, status: "neu", logReady: false,
-  online: [], names: {}, news: [], seen: [], pending: [],
+  online: [], names: {}, news: [], seen: [], pending: [], lines: [],
 };
 
 const EMPTY = { aufgaben: EMPTY_PLAN, server: EMPTY_SERVER };

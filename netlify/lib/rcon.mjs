@@ -15,6 +15,15 @@ export class RconError extends Error {
   }
 }
 
+// ARK schickt je nach Sprache UTF-8 oder Latin-1
+function decode(bytes) {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return bytes.toString("latin1");
+  }
+}
+
 function packet(id, type, text) {
   const body = Buffer.from(text, "utf8");
   const buffer = Buffer.alloc(body.length + 14);
@@ -32,7 +41,7 @@ export function rcon({ host, port, password, timeout = 5000 }, commands) {
     const replies = [];
     let buffer = Buffer.alloc(0);
     let step = 0; // 0 = Anmeldung, danach Nummer des laufenden Befehls
-    let text = "";
+    let parts = [];
     let quiet = null;
 
     const finish = (err) => {
@@ -44,8 +53,8 @@ export function rcon({ host, port, password, timeout = 5000 }, commands) {
     const limit = setTimeout(() => finish(new RconError("timeout")), timeout);
 
     const next = () => {
-      if (step > 0) replies.push(text.trim());
-      text = "";
+      if (step > 0) replies.push(decode(Buffer.concat(parts)).trim());
+      parts = [];
       if (step === commands.length) return finish();
       step++;
       socket.write(packet(step, COMMAND, commands[step - 1]));
@@ -62,7 +71,7 @@ export function rcon({ host, port, password, timeout = 5000 }, commands) {
         if (buffer.length < size + 4) return;
         const id = buffer.readInt32LE(4);
         const type = buffer.readInt32LE(8);
-        const body = buffer.toString("utf8", 12, size + 2);
+        const body = buffer.subarray(12, size + 2);
         buffer = buffer.subarray(size + 4);
 
         if (step === 0) {
@@ -70,7 +79,7 @@ export function rcon({ host, port, password, timeout = 5000 }, commands) {
           if (id === -1) return finish(new RconError("auth"));
           next();
         } else if (id === step) { // alles andere sind Lebenszeichen des Servers
-          text += body;
+          parts.push(body);
           clearTimeout(quiet);
           quiet = setTimeout(next, QUIET_MS);
         }

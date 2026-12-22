@@ -114,13 +114,13 @@ async function changeAliases(id, { aliases }) {
 
 async function overview() {
   const [plan, server] = await Promise.all([load(), load("server")]);
-  const { status, okAt, checkedAt, logReady, online, names, pending } = server.data;
+  const { status, okAt, checkedAt, logReady, online, names, pending, lines } = server.data;
   return json(200, {
     players: plan.data.members,
     roles: plan.data.roles,
     kicked: plan.data.kicked,
     server: {
-      configured: Boolean(serverConfig()), status, okAt, checkedAt, logReady,
+      configured: Boolean(serverConfig()), status, okAt, checkedAt, logReady, lines,
       online: online.length,
       names: Object.entries(names).map(([key, n]) => ({
         key, ...n, waiting: pending.filter((e) => e.name.toLowerCase() === key).length,

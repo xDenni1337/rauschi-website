@@ -9,6 +9,7 @@ const CHECK_MS = 9000;
 const RETRY_MS = 60000; // nach einem Fehler seltener fragen
 const MAX_SEEN = 400; // der Server hält höchstens 100 Zeilen auf einmal bereit
 const MAX_NEWS = 30;
+const MAX_LINES = 30;
 const MAX_PENDING = 200;
 const MAX_NAMES = 60;
 const MAX_DINOS = 300;
@@ -33,18 +34,21 @@ export function parsePlayers(text) {
 const clean = (line) => line.replace(/<[^>]*>/g, "").trim();
 const isReply = (line) => /^Server received/i.test(line); // "Server received, But no response!!"
 
-// Eine Protokollzeile, zum Beispiel
+// Eine Protokollzeile, je nach Server mit oder ohne Klammern und Zeit davor, zum Beispiel
+// Die Sprache hängt vom Server ab. Deutsch ist nur drin, soweit echte Zeilen vorlagen, der Rest steht in der Admin-Ansicht.
+//   [2026.12.22-22.26.31:465][465]2026.12.22_22.26.31: Den - Level 6 (Stamm von Den) wurde von eine/einen Dilophosaur - Level 125 () getötet!
 //   [2017.02.13-20.31.00:205][486]2017.02.13_20.31.00: Baltes - Lvl 67 (Tribe of Baltes) was killed by a Argentavis - Lvl 30 ()!
 export function parseLine(raw, now = Date.now()) {
-  const m = clean(raw).match(/^(?:\[[^\]]*\])*\s*(\d{4})\.(\d\d)\.(\d\d)_(\d\d)\.(\d\d)\.(\d\d):\s*(.+)$/);
+  const m = clean(raw).match(/^(?:\[[^\]]*\]\s*)*(?:(\d{4})[.-](\d\d)[.-](\d\d)[_T -]+(\d\d)[.:](\d\d)[.:](\d\d)(?:[.:]\d+)?\s*:?\s*)?(.+)$/);
   if (!m) return null;
-  const text = m[7];
+  const text = m[7].trim();
   if (/\bDay \d+, \d\d:\d\d:\d\d/.test(text)) return null; // Stammesprotokoll, meldet dasselbe noch einmal
 
   // Die Uhr des Servers kann in einer anderen Zeitzone laufen, dann gilt die Uhrzeit der Abfrage
   const time = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6]);
-  const at = new Date(time > now + 60000 || time < now - 48 * 3600000 ? now : time).toISOString();
-  const base = { id: createHash("sha256").update(`${m.slice(1, 7).join("")} ${text}`).digest("hex").slice(0, 20), at };
+  const at = new Date(!m[1] || time > now + 60000 || time < now - 48 * 3600000 ? now : time).toISOString();
+  // Der Server gibt jede Zeile nur einmal heraus. Ohne Zeit unterscheidet die Abfrage gleiche Zeilen
+  const base = { id: createHash("sha256").update(`${m[1] ? m.slice(1, 7).join("") : now} ${text}`).digest("hex").slice(0, 20), at };
 
   let x = text.match(/^(.+) (joined|left) this ARK!$/);
   if (x) return { ...base, kind: x[2] === "joined" ? "join" : "leave", name: x[1] };
@@ -54,12 +58,16 @@ export function parseLine(raw, now = Date.now()) {
   x = text.match(/^(.+) Tamed an? (.+) - Lvl (\d+) \(([^()]*)\)!$/);
   if (x) return { ...base, kind: "tame", name: x[1], species: (x[4] || x[2]).replace(/^Baby /, ""), level: Number(x[3]) };
 
-  const killer = "(?: by (?:an? )?(.+?)(?: - Lvl \\d+.*)?)?!$";
+  x = text.match(/^(.+) ist diesem ARK beigetreten!$/);
+  if (x) return { ...base, kind: "join", name: x[1] };
+
+  // Das ö ist absichtlich offen gelassen, falls es verstümmelt ankommt
+  const ending = String.raw`(?: was killed(?: by (?:an? )?(.+?)(?: - Lvl \d+.*)?)?| wurde(?: von (?:eine/einen )?(.+?)(?: - Level \d+.*)?)? get\S{1,4}tet)!$`;
   // Dinos haben zwei Klammern: Art und Stamm
-  x = text.match(new RegExp(`^(.+) - Lvl (\\d+) \\(([^()]+)\\) \\([^()]*\\) was killed${killer}`));
-  if (x) return { ...base, kind: "dinodeath", name: null, dino: x[1], species: x[3], killer: x[4] ?? null };
-  x = text.match(new RegExp(`^(.+) - Lvl (\\d+)(?: \\([^()]*\\))? was killed${killer}`));
-  if (x) return { ...base, kind: "death", name: x[1], level: Number(x[2]), killer: x[3] ?? null };
+  x = text.match(new RegExp(String.raw`^(.+) - (?:Lvl|Level) (\d+) \(([^()]+)\) \([^()]*\)${ending}`));
+  if (x) return { ...base, kind: "dinodeath", name: null, dino: x[1], species: x[3], killer: x[4] ?? x[5] ?? null };
+  x = text.match(new RegExp(String.raw`^(.+) - (?:Lvl|Level) (\d+)(?: \([^()]*\))?${ending}`));
+  if (x) return { ...base, kind: "death", name: x[1], level: Number(x[2]), killer: x[3] ?? x[4] ?? null };
   return null;
 }
 
@@ -98,6 +106,9 @@ export function digest(data, plan, [playersText, logText], now = Date.now()) {
     return names[key].player;
   };
 
+  // Für die Fehlersuche in der Admin-Ansicht. Beim Freischalten von Cheats steht das Admin-Passwort in der Zeile
+  const shown = (line) => clean(line).replace(/(enablecheats)\b.*/i, "$1 …").slice(0, 300);
+
   const online = parsePlayers(playersText).map((name) => ({
     name,
     player: who(name),
@@ -123,6 +134,7 @@ export function digest(data, plan, [playersText, logText], now = Date.now()) {
       seen: [...data.seen, ...events.map((e) => e.id)].slice(-MAX_SEEN),
       pending: [...data.pending, ...unknown].slice(-MAX_PENDING),
       news: [...data.news, ...news].slice(-MAX_NEWS),
+      lines: [...data.lines, ...lines.map((line) => ({ at: new Date(now).toISOString(), text: shown(line), known: parseLine(line, now) !== null }))].slice(-MAX_LINES),
     },
   };
 }
