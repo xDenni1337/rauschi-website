@@ -1,6 +1,7 @@
 // Kurze Effekte für den ARK-Plan: Funken beim Abhaken, Todes-Einblendung und Boss-Auftritt.
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const COLORS = ["#f5a300", "#f0603a", "#17a673", "#3b82f6"];
+const SPARKS = 34;
 
 // Funken rund um das Kästchen, das gerade angetippt wurde
 export function sparks(box) {
@@ -13,20 +14,27 @@ export function sparks(box) {
   layer.style.left = `${r.left + r.width / 2}px`;
   layer.style.top = `${r.top + r.height / 2}px`;
   document.body.append(layer);
-  const all = Array.from({ length: 18 }, (_, i) => {
+  const ring = document.createElement("b");
+  layer.append(ring);
+  const all = [ring.animate([
+    { transform: "scale(.3)", opacity: 1 }, { transform: "scale(1)", opacity: 0 },
+  ], { duration: 650, easing: "cubic-bezier(.1, .7, .3, 1)", fill: "both" }).finished];
+  for (let i = 0; i < SPARKS; i++) {
     const bit = document.createElement("i");
     bit.style.background = COLORS[i % COLORS.length];
     layer.append(bit);
-    const angle = (i / 18) * Math.PI * 2 + Math.random() * 0.4;
-    const far = 26 + Math.random() * 46;
+    const angle = (i / SPARKS) * Math.PI * 2 + Math.random() * 0.4;
+    const far = 45 + Math.random() * 105;
     const x = Math.cos(angle) * far;
-    const y = Math.sin(angle) * far;
-    return bit.animate([
-      { transform: "translate(0, 0) scale(1.3)", opacity: 1 },
-      { transform: `translate(${x}px, ${y}px) scale(1)`, opacity: 1, offset: 0.55, easing: "ease-in" },
-      { transform: `translate(${x * 1.15}px, ${y * 1.15 + 34}px) scale(.2)`, opacity: 0 },
-    ], { duration: 620 + Math.random() * 320, easing: "cubic-bezier(.1, .7, .3, 1)", fill: "both" }).finished;
-  });
+    const y = Math.sin(angle) * far * 0.8 - 20;
+    const size = 0.8 + Math.random() * 0.9;
+    const turn = Math.random() * 540 - 270;
+    all.push(bit.animate([
+      { transform: `translate(0, 0) scale(${size})`, opacity: 1 },
+      { transform: `translate(${x}px, ${y}px) scale(${size}) rotate(${turn * 0.6}deg)`, opacity: 1, offset: 0.45, easing: "ease-in" },
+      { transform: `translate(${x * 1.15}px, ${y + 95}px) scale(${size * 0.5}) rotate(${turn}deg)`, opacity: 0 },
+    ], { duration: 1200 + Math.random() * 500, easing: "cubic-bezier(.1, .7, .3, 1)", fill: "both" }).finished);
+  }
   Promise.allSettled(all).then(() => layer.remove());
 }
 

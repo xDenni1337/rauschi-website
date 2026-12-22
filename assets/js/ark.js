@@ -1072,7 +1072,10 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
     // Bei großen Mengen in größeren Schritten
     const step = s.need > 20 ? 10 : 1;
     const amount = s.need === 1
-      ? el("input", { type: "checkbox", checked: s.ready, disabled: !me, data: { focus: `gear-${item.key}` }, "aria-label": item.title, onchange: (e) => setGear(item.key, { have: e.target.checked ? 1 : 0 }) })
+      ? el("input", { type: "checkbox", checked: s.ready, disabled: !me, data: { focus: `gear-${item.key}` }, "aria-label": item.title, onchange: (e) => {
+          if (e.target.checked) sparks(e.target);
+          setGear(item.key, { have: e.target.checked ? 1 : 0 });
+        } })
       : el("div", { class: "ark-step" },
           button("−", "weniger", s.have > 0 ? Math.max(0, s.have - step) : -1),
           el("span", {}, `${s.have} / ${s.need}`),
