@@ -4,7 +4,7 @@
   const { ROLES } = await import("/assets/js/ark-plan.mjs");
   const $ = (id) => document.getElementById(id);
   let state = null;
-  let asking = null; // Spieler, dessen Herausnehmen gerade bestätigt werden soll
+  let asking = null; // "kick:<id>" oder "delete:<id>", was gerade bestätigt werden soll
 
   const STATES = {
     neu: ["", "Eingerichtet, die erste Abfrage läuft, sobald jemand den ARK-Plan offen hat."],
@@ -65,17 +65,30 @@
     ], (id) => run(() => (id ? request("PUT", { role: id }, { player: p.id }) : request("PUT", { role: role.id }, { player: null }))));
     choose.disabled = out;
 
-    const ask = asking === p.id;
-    const button = el("button", {
-      type: "button",
-      className: "btn btn-ghost btn-sm" + (ask ? " is-asking" : ""),
-      onclick: () => {
-        asking = !out && !ask ? p.id : null;
-        if (asking) return render();
-        run(() => request("PUT", { player: p.id }, { kicked: !out }));
-      },
-    }, out ? "Wieder hereinlassen" : ask ? "Wirklich rauswerfen?" : "Rauswerfen");
-    return el("li", {}, el("strong", {}, p.name, out ? el("span", { className: "muted" }, "ist gerade nicht im Plan") : null), choose, button);
+    // Erst beim zweiten Klick passiert es
+    const confirm = (key, text, question, action) => {
+      const ask = asking === key;
+      return el("button", {
+        type: "button",
+        className: "btn btn-ghost btn-sm" + (ask ? " is-asking" : ""),
+        ariaLabel: `${p.name}: ${ask ? question : text}`,
+        onclick: () => {
+          asking = ask ? null : key;
+          ask ? run(action) : render();
+        },
+      }, ask ? question : text);
+    };
+    const name = el("input", {
+      className: "input", value: p.name, maxLength: 20, ariaLabel: `Name von ${p.name}`,
+      onchange: () => run(() => request("PATCH", { member: p.id }, { name: name.value })),
+    });
+    return el("li", { className: "ark-admin-member" },
+      el("div", {}, name, out ? el("span", { className: "muted" }, "ist gerade nicht im Plan") : null),
+      choose,
+      out
+        ? el("button", { type: "button", className: "btn btn-ghost btn-sm", onclick: () => run(() => request("PUT", { player: p.id }, { kicked: false })) }, "Wieder hereinlassen")
+        : confirm(`kick:${p.id}`, "Rauswerfen", "Wirklich rauswerfen?", () => request("PUT", { player: p.id }, { kicked: true })),
+      confirm(`delete:${p.id}`, "Löschen", "Wirklich löschen?", () => request("DELETE", { member: p.id })));
   }
 
   function nameRow(n) {
@@ -105,6 +118,15 @@
       ? s.names.sort((a, b) => Boolean(a.player) - Boolean(b.player)).map(nameRow)
       : [el("li", {}, el("span", { className: "muted" }, "Noch keine. Sie erscheinen, sobald jemand auf dem Server spielt."))]));
   }
+
+  $("arkAdminAdd").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const { name } = e.target.elements;
+    const before = state.players.length;
+    await run(() => request("POST", { member: "" }, { name: name.value }));
+    if (state.players.length > before) name.value = "";
+    name.focus();
+  });
 
   $("arkAdminTest").addEventListener("click", async () => {
     const reply = $("arkAdminReply");

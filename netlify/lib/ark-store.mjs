@@ -3,14 +3,17 @@
 import { getStore } from "@netlify/blobs";
 import { json } from "./auth.mjs";
 
-// Die id steckt in den gespeicherten Aufgaben und sollte gleich bleiben, der Name ist frei änderbar.
-export const PLAYERS = [
-  { id: "mirco", name: "Mirco" },
-  { id: "lucas", name: "Lucas" },
-  { id: "timo", name: "Timo" },
-  { id: "malte", name: "Malte" },
-  { id: "denni", name: "Denni" },
+// Mit diesen fünf fängt der Plan an, danach verwaltet sie der Admin (netlify/functions/ark-admin.mjs).
+// Alles Gespeicherte hängt an der id, deshalb lässt sich der Name gefahrlos ändern.
+// color = Nummer der Farbe in assets/css/ark.css
+const FIRST_MEMBERS = [
+  { id: "mirco", name: "Mirco", color: 1 },
+  { id: "lucas", name: "Lucas", color: 2 },
+  { id: "timo", name: "Timo", color: 3 },
+  { id: "malte", name: "Malte", color: 4 },
+  { id: "denni", name: "Denni", color: 5 },
 ];
+export const MAX_MEMBERS = 10; // so viele Farben gibt es
 
 const MAX_TRIES = 8;
 
@@ -32,10 +35,13 @@ export class HttpError extends Error {
 // dinos:      [{ id, name, species, level, owner, by, at }], owner null = gehört allen
 // deaths:     [{ id, by, cause, at, killer }], killer nur, wenn der Spielserver ihn gemeldet hat
 // gear:       Punkt im Boss-Check -> { have, who }, beides nur, wenn von Hand eingetragen
-// kicked:     Spieler -> { at }, vom Admin aus dem Plan genommen
+// members:    [{ id, name, color }]
+// former:     gelöschte Mitglieder, damit alte Einträge ihren Namen behalten
+// kicked:     Spieler -> { at }, vom Admin vorübergehend aus dem Plan genommen
 const EMPTY_PLAN = {
   rev: 0, tasks: [], roles: {}, checks: {}, milestones: {}, quests: {}, help: {},
   helped: {}, timers: [], dinos: [], deaths: [], gear: {}, kicked: {},
+  members: FIRST_MEMBERS, former: [],
 };
 
 // checkedAt: letzte Abfrage (ms), status: siehe ark-server.mjs, logReady: Spielprotokoll kam schon einmal an
@@ -74,6 +80,8 @@ export async function update(change, key = "aufgaben") {
   }
   throw new HttpError(503, "Gerade ist viel los, bitte nochmal versuchen.");
 }
+
+export const isMember = (data, id) => data.members.some((m) => m.id === id);
 
 export function failure(err) {
   if (err instanceof HttpError) return json(err.status, { error: err.message });

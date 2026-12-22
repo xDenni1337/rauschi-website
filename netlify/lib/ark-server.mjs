@@ -2,7 +2,7 @@
 // Braucht die Netlify-Variablen ARK_RCON_HOST, ARK_RCON_PORT und ARK_RCON_PASSWORD (Admin-Passwort).
 // Gefragt wird nur, solange jemand die Seite offen hat, und höchstens alle CHECK_MS.
 import { createHash } from "node:crypto";
-import { PLAYERS, load, save, update } from "./ark-store.mjs";
+import { isMember, load, save, update } from "./ark-store.mjs";
 import { rcon } from "./rcon.mjs";
 
 const CHECK_MS = 9000;
@@ -65,8 +65,8 @@ export function parseLine(raw, now = Date.now()) {
 
 // Mirko und Lukas sollen auch Mirco und Lucas sein
 const plain = (name) => name.toLowerCase().normalize("NFD").replace(/[^a-z]/g, "").replaceAll("k", "c");
-function guess(name) {
-  const hits = PLAYERS.filter((p) => plain(name).includes(plain(p.id)));
+export function guess(name, members) {
+  const hits = members.filter((m) => plain(m.name).length > 2 && plain(name).includes(plain(m.name)));
   return hits.length === 1 ? hits[0].id : null;
 }
 
@@ -87,13 +87,13 @@ function record(events) {
   };
 }
 
-export function digest(data, [playersText, logText], now = Date.now()) {
+export function digest(data, plan, [playersText, logText], now = Date.now()) {
   const names = { ...data.names };
   const who = (name) => {
     const key = name.toLowerCase();
     if (!Object.hasOwn(names, key)) {
       if (Object.keys(names).length >= MAX_NAMES) return null;
-      names[key] = { name, player: guess(name) };
+      names[key] = { name, player: guess(name, plan.members) };
     }
     return names[key].player;
   };
@@ -110,7 +110,7 @@ export function digest(data, [playersText, logText], now = Date.now()) {
 
   const counted = events.filter((e) => e.kind === "death" || e.kind === "tame");
   // Zähmungen ohne Namen gehören dem ganzen Stamm, sonst muss erst klar sein, wer das ist
-  const known = counted.filter((e) => e.name === null || PLAYERS.some((p) => p.id === e.player));
+  const known = counted.filter((e) => e.name === null || isMember(plan, e.player));
   const unknown = counted.filter((e) => e.name !== null && e.player === null);
   const news = events.filter((e) => ["join", "leave", "dinodeath"].includes(e.kind) && e.player !== "none")
     .map(({ id, at, kind, name, player, dino, species, killer }) => ({ id, at, kind, name, player, dino, species, killer }));
@@ -144,9 +144,10 @@ export async function checkServer() {
     return;
   }
   // Erst in den Plan, dann als gelesen markieren: Bricht es dazwischen ab, geht nichts verloren
-  const { known } = digest((await load("server")).data, replies);
+  const plan = (await load()).data;
+  const { known } = digest((await load("server")).data, plan, replies);
   if (known.length) await update(record(known));
-  await update((data) => digest(data, replies).changes, "server");
+  await update((data) => digest(data, plan, replies).changes, "server");
 }
 
 // Der Admin ordnet einem Namen aus dem Spiel einen Spieler zu
@@ -162,6 +163,17 @@ export async function assignName(key, player) {
   }, "server");
   if (player && player !== "none" && waiting.length) await update(record(waiting));
   return next;
+}
+
+// Nach einer Änderung an den Mitgliedern: Namen von Gelöschten freigeben, offene neu zuordnen
+export async function matchNames(members) {
+  const { names } = (await load("server")).data;
+  for (const [key, n] of Object.entries(names)) {
+    if (n.player === "none") continue;
+    const known = members.some((m) => m.id === n.player);
+    const player = known ? n.player : guess(n.name, members);
+    if (player !== n.player) await assignName(key, player);
+  }
 }
 
 // Das dürfen alle sehen. Adresse und Passwort sind nirgends dabei.
