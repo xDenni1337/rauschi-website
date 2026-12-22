@@ -8,7 +8,11 @@ import {
   ACHIEVEMENTS, BOSSES, CAUSES, SPECIES, TEAM_ACHIEVEMENTS, TIMER_KINDS,
   bossReadiness, causeName, earned, gearItems, gearStatus,
 } from "./ark-extras.mjs";
-import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
+import { celebrate, playChime, playRoar, unlockSound } from "./ark-feier.mjs";
+import { pop, shake, showScene, sparks } from "./ark-effekte.mjs";
+import { createIsland } from "./ark-insel.mjs";
+import { BOSS_OF, animal, bossPaths } from "./ark-tiere.mjs";
+import { gameMinute, showTime } from "./ark-uhr.mjs";
 
 (() => {
   const API = "/api/ark";
@@ -150,7 +154,10 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     }
     const added = (field) => next[field].filter((x) => (x.by !== me || x.auto) && !old[field].some((y) => y.id === x.id));
     for (const d of added("dinos").slice(0, 2)) toast(dinoNews(d));
-    for (const d of added("deaths").slice(0, 2)) toast(deathNews(d));
+    for (const d of added("deaths").slice(0, 2)) {
+      toast(deathNews(d));
+      deathScene(d);
+    }
     if (old.server && next.server) {
       const came = next.server.news.filter((n) => n.kind === "join" && !old.server.news.some((o) => o.id === n.id) && n.player !== me);
       for (const n of came.slice(-2)) toast(serverNews(n));
@@ -168,6 +175,70 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     ? `${nameOf(d.by)} hat einen Dino gezähmt: ${d.species}, Level ${d.level}`
     : `${nameOf(d.by)} hat einen Dino eingetragen: ${d.name} (${d.species}, Level ${d.level})`;
   const deathNews = (d) => `${nameOf(d.by)} ist gestorben: ${causeName(d)}`;
+
+  const DEATH_TEXT = {
+    gefressen: "wurde gefressen", ertrunken: "ist ertrunken", gestuerzt: "ist abgestürzt", wetter: "hat das Wetter nicht überlebt",
+    hunger: "ist verhungert", lava: "ist in die Lava gefallen", boss: "ist am Boss gescheitert", dumm: "ist an eigener Dummheit gestorben",
+  };
+
+  // Große Einblendung für alle, nur bei frischen Toden und nie im Fokus-Modus
+  function deathScene(d) {
+    if (zen || Date.now() + clock - Date.parse(d.at) > 120000) return;
+    const count = state.deaths.filter((x) => x.by === d.by && x.id !== d.id).length + 1;
+    const byPlayer = state.everyone.some((p) => p.name === d.killer);
+    showScene({
+      root: $("arkEffekt"),
+      kind: "tod",
+      title: `${nameOf(d.by)} ${d.killer ? `wurde von ${byPlayer ? "" : "einem "}${d.killer} ${byPlayer ? "getötet" : "gefressen"}` : DEATH_TEXT[d.cause] ?? "ist gestorben"}`,
+      text: count === 1 ? "Der erste Tod auf dieser Insel" : `Tod Nummer ${count}`,
+    });
+  }
+
+  // Sind alle Aufgaben vor einem Boss erledigt, taucht sein Schatten auf der Karte auf
+  let bossSeen; // undefined, solange noch nichts geladen ist
+  function renderBoss() {
+    const i = current();
+    const ready = BOSS_OF[i] && !openCount(MILESTONES[i], state.checks) ? BOSS_OF[i] : null;
+    if (ready === bossSeen) return;
+    const first = bossSeen === undefined;
+    bossSeen = ready;
+    if (!ready) return $("arkBoss").replaceChildren();
+
+    const draw = (cls) => {
+      const shape = bossPaths(ready);
+      const svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("viewBox", `0 0 ${shape.width} ${shape.height}`);
+      svg.setAttribute("class", cls);
+      const group = document.createElementNS(NS, "g");
+      if (shape.mirror) group.setAttribute("transform", `translate(${shape.width} 0) scale(-1 1)`);
+      svg.append(group);
+      for (const part of ["body", "eyes"]) {
+        const path = document.createElementNS(NS, "path");
+        path.setAttribute("d", shape[part]);
+        path.setAttribute("class", `b-${part}`);
+        group.append(path);
+      }
+      return svg;
+    };
+    const shadow = draw("ark-schatten");
+    const [x, y] = NODES[i];
+    // Beim Vulkan ist über dem Kreis kein Platz, dort steht der Schatten links, sonst rechts neben den Figuren
+    if (y < 100) place(shadow, x - 104, y + 62);
+    else place(shadow, x + 84, y + 6);
+    $("arkBoss").replaceChildren(shadow);
+    if (first || zen) return;
+    showScene({
+      root: $("arkEffekt"),
+      kind: "boss",
+      title: MILESTONES[i].finale.title,
+      text: "Alle Aufgaben sind erledigt. Macht euch bereit!",
+      art: draw("ark-boss-art"),
+      start: () => {
+        shake([...$("ark").children].filter((node) => !node.matches(".ark-effekt, .ark-feier, .ark-toasts, .ark-zen")));
+        if (sound) playRoar();
+      },
+    });
+  }
 
   // Neue Erfolge melden, eigene und die der anderen
   function announceBadges() {
@@ -309,7 +380,10 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
         type: "checkbox",
         checked: done,
         data: { focus: `check-${task.id}` },
-        onchange: (e) => setDone(task, e.target.checked),
+        onchange: (e) => {
+          if (e.target.checked) sparks(e.target);
+          setDone(task, e.target.checked);
+        },
       });
       main = el("label", { class: "ark-task-main" }, box, el("span", {}, label, from));
     } else {
@@ -511,22 +585,84 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
 
     // Jeder Spieler steht auf dem Weg zum aktuellen Meilenstein, so weit wie seine Aufgaben
     const i = Math.min(now, MILESTONES.length - 1);
-    const length = trail[i].getTotalLength();
-    const stacks = [];
-    const pins = state.players.filter((p) => roleOf(p.id)).map((p) => {
+    const spots = state.players.filter((p) => roleOf(p.id)).map((p) => {
       const { done, total: sum } = roleProgress(MILESTONES[i], roleOf(p.id).id, state);
-      const point = trail[i].getPointAtLength(length * (0.06 + 0.8 * (done / sum)));
-      return { p, x: point.x, y: point.y };
-    }).sort((a, b) => a.x - b.x).map((pin) => {
-      const near = stacks.filter((x) => pin.x - x < 26).length;
-      stacks.push(pin.x);
-      const node = el("span", { class: "ark-pin", data: { color: pin.p.color } }, pin.p.name.slice(0, 2));
+      return { p, goal: i + 0.06 + 0.8 * (done / sum) };
+    }).sort((a, b) => a.goal - b.goal);
+    const stacks = [];
+    const old = new Map(walkers);
+    walkers.clear();
+    $("arkPins").replaceChildren(...spots.map(({ p, goal }) => {
+      const { x } = onTrail(goal);
+      const near = stacks.filter((other) => x - other < 26).length;
+      stacks.push(x);
+      const node = el("span", { class: "ark-pin", data: { color: p.color } }, p.name.slice(0, 2));
       node.style.setProperty("--stem", `${14 + near * 25}px`);
-      place(node, pin.x, pin.y);
+      const at = island.still() ? goal : old.get(p.id)?.at ?? goal;
+      const walker = { node, goal, at, step: old.get(p.id)?.step ?? 0 };
+      walkers.set(p.id, walker);
+      putWalker(walker);
       return node;
-    });
-    $("arkPins").replaceChildren(...pins);
+    }));
+    renderBoss();
+    renderClock();
+    if (island.still()) island.redraw();
   }
+
+  // Die Figuren laufen vom alten zum neuen Punkt. at und goal zählen Meilensteine, 2.5 ist die Mitte des dritten Wegs.
+  const walkers = new Map();
+  function onTrail(at) {
+    const i = Math.min(Math.floor(at), trail.length - 1);
+    return trail[i].getPointAtLength(trail[i].getTotalLength() * Math.min(1, at - i));
+  }
+  function putWalker(w) {
+    const { x, y } = onTrail(w.at);
+    const walking = w.at !== w.goal;
+    place(w.node, x, y - (walking ? Math.abs(Math.sin(w.step * 9)) * 7 : 0));
+    w.node.classList.toggle("is-walking", walking);
+  }
+  function moveWalkers(dt) {
+    for (const w of walkers.values()) {
+      if (w.at === w.goal) continue;
+      const left = w.goal - w.at;
+      const stride = Math.max(0.03, Math.abs(left) / 2) * dt;
+      w.at = Math.abs(left) <= stride ? w.goal : w.at + Math.sign(left) * stride;
+      w.step += dt;
+      putWalker(w);
+    }
+  }
+
+  // ---------- Uhrzeit auf der Insel ----------
+  const gameTime = () => gameMinute(state?.server?.clock, Date.now() + clock);
+  function islandMinute() {
+    const now = new Date();
+    return gameTime() ?? now.getHours() * 60 + now.getMinutes();
+  }
+  function renderClock() {
+    const minute = gameTime();
+    const day = state.server?.day;
+    $("arkUhrText").textContent = minute === null
+      ? `${day ? `Tag ${day} auf der Insel. ` : ""}Der Himmel folgt der echten Uhrzeit.`
+      : `${day ? `Tag ${day}` : "Im Spiel"}, etwa ${showTime(minute)} Uhr`;
+    $("arkUhrOpen").hidden = !me || !$("arkUhrForm").hidden;
+  }
+  function openClock(on) {
+    $("arkUhrForm").hidden = !on;
+    $("arkUhrOpen").setAttribute("aria-expanded", String(on));
+    renderClock();
+  }
+  $("arkUhrOpen").addEventListener("click", () => {
+    openClock(true);
+    $("arkUhrTime").focus();
+  });
+  $("arkUhr").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const [h, m] = $("arkUhrTime").value.split(":").map(Number);
+    mutate(null, "PUT", { clock: "" }, { minute: h * 60 + m }).then(() => {
+      openClock(false);
+      return refresh();
+    }).then(() => island.redraw(), () => {});
+  });
 
   // ---------- Hilfe ----------
   const sendHelp = (key, action, optimistic) =>
@@ -594,6 +730,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
 
   function bar({ done, total }, key, playerId) {
     const fill = el("span", { data: playerId ? { color: person(playerId)?.color } : {} });
+    if (lastShare.has(key) && lastShare.get(key) < done / total) fill.classList.add("is-growing");
     grow(key, done / total, (v) => { fill.style.width = `${v * 100}%`; });
     return el("div", { class: "ark-bar", "aria-hidden": "true" }, fill);
   }
@@ -622,6 +759,9 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     }, () => {});
   }
 
+  const ROLE_ANIMAL = { sammler: "ankylo", baumeister: "bronto", zaehmer: "ptero", zuechter: "egg", jaeger: "rex" };
+  const roleScene = (role) => el("div", { class: "ark-role-scene", "aria-hidden": "true" }, animal(ROLE_ANIMAL[role.id]));
+
   function rolePicker() {
     const mine = roleOf(me);
     return el("section", { class: "ark-picker" },
@@ -631,6 +771,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
         const holder = holderOf(role);
         const isMine = holder?.id === me;
         return el("article", { class: "card ark-role" + (holder && !isMine ? " is-taken" : "") },
+          roleScene(role),
           el("h3", {}, role.name),
           el("p", { class: "ark-motto" }, role.motto),
           el("p", {}, role.text),
@@ -676,7 +817,12 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
           type: "checkbox",
           checked: done,
           data: { focus: `plan-${task.key}` },
-          onchange: (e) => setCheck(task.key, e.target.checked),
+          onchange: (e) => {
+            const on = e.target.checked;
+            if (on) sparks(e.target);
+            setCheck(task.key, on);
+            if (on) pop(document.querySelector(`#ark [data-focus="plan-${CSS.escape(task.key)}"]`));
+          },
         }), text),
       own ? el("button", {
         type: "button",
@@ -827,6 +973,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   // Jede Sekunde: nur die Zahlen ändern, nicht alles neu zeichnen
   function tick() {
     if (!state) return;
+    renderClock();
     let over = false;
     for (const t of state.timers) {
       const left = remaining(t);
@@ -985,6 +1132,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   function die(cause) {
     const death = { id: "neu", by: me, cause, at: new Date().toISOString() };
     mutate(() => { state.deaths = [...state.deaths, death]; }, "POST", { death: "" }, { cause }).catch(() => {});
+    deathScene(death);
   }
 
   function deathCard() {
@@ -1107,7 +1255,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     root.hidden = !zen;
     document.documentElement.classList.toggle("ark-zen-on", zen);
     // Was unter dem Fokus-Modus liegt, ist auch mit der Tastatur nicht erreichbar
-    const behind = [...document.querySelectorAll(".site-header, .site-footer"), ...[...$("ark").children].filter((x) => x !== root && x.id !== "arkFeier" && x.id !== "arkToasts")];
+    const behind = [...document.querySelectorAll(".site-header, .site-footer"), ...[...$("ark").children].filter((x) => x !== root && !["arkFeier", "arkToasts", "arkEffekt"].includes(x.id))];
     for (const node of behind) node.inert = zen;
     if (!zen) return root.replaceChildren();
 
@@ -1177,7 +1325,10 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
               checked: Boolean(hit),
               disabled: !me,
               data: { focus: `quest-${q.id}` },
-              onchange: (e) => setQuest(q.id, e.target.checked),
+              onchange: (e) => {
+                if (e.target.checked) sparks(e.target);
+                setQuest(q.id, e.target.checked);
+              },
             }),
             el("span", {},
               el("span", { class: "ark-task-title" }, q.title),
@@ -1197,7 +1348,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   function planTab() {
     if (!me) return [el("p", { class: "ark-intro" }, "Tippe oben auf deine Karte, dann kannst du eine dieser Rollen nehmen."), el("div", { class: "ark-roles" }, ...ROLES.map((role) => {
       const holder = holderOf(role);
-      return el("article", { class: "card ark-role" }, el("h3", {}, role.name), el("p", { class: "ark-motto" }, role.motto), el("p", {}, role.text),
+      return el("article", { class: "card ark-role" }, roleScene(role), el("h3", {}, role.name), el("p", { class: "ark-motto" }, role.motto), el("p", {}, role.text),
         el("p", { class: "ark-holder" }, holder ? avatar(holder) : null, holder ? `Hat ${holder.name}` : "Noch frei"));
     }))];
     const role = roleOf(me);
@@ -1324,6 +1475,27 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
 
   // ---------- Start ----------
   drawTrail();
+  const island = createIsland({
+    map: $("arkMap"), back: $("arkBack"), front: $("arkFront"),
+    minute: islandMinute,
+    active: () => !zen && !locked && !document.hidden,
+    onFrame: moveWalkers,
+  });
+  // Rollenkarten kippen zur Maus hin
+  if (matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches) {
+    let tilted = null;
+    $("tab-plan").addEventListener("pointermove", (e) => {
+      const card = e.target.closest(".ark-role");
+      if (tilted && tilted !== card) tilted.style.transform = "";
+      tilted = card;
+      if (!card) return;
+      const r = card.getBoundingClientRect();
+      const x = (e.clientX - r.left) / r.width - 0.5;
+      const y = (e.clientY - r.top) / r.height - 0.5;
+      card.style.transform = `perspective(700px) rotateX(${-y * 9}deg) rotateY(${x * 11}deg) translateY(-4px)`;
+    });
+    $("tab-plan").addEventListener("pointerleave", () => { if (tilted) tilted.style.transform = ""; });
+  }
   $("arkTabs").addEventListener("click", (e) => {
     const next = e.target.closest("[data-tab]")?.dataset.tab;
     if (!next) return;

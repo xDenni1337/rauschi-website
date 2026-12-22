@@ -35,16 +35,37 @@ export function playChime() {
   });
 }
 
-// Tiefes Brüllen, danach eine kurze Fanfare
-export function playFanfare() {
+export function playRoar() {
   if (!ready()) return;
   tone("sawtooth", 150, 42, 0, 1.3, 0.22);
   tone("square", 96, 36, 0.05, 1.2, 0.08);
+}
+
+// Tiefes Brüllen, danach eine kurze Fanfare
+export function playFanfare() {
+  if (!ready()) return;
+  playRoar();
   const notes = [[392, 1.1, 0.22], [523, 1.32, 0.22], [659, 1.54, 0.22], [784, 1.76, 1.3], [523, 1.76, 1.3], [659, 1.76, 1.3]];
   for (const [f, at, length] of notes) tone("triangle", f, f, at, length, 0.16);
 }
 
 const COLORS = ["#ffc857", "#ff8a3d", "#ff5f3d", "#ffe3a3"];
+
+// Ein Pteranodon von der Seite. beat: Flügelschlag von -1 bis 1
+export function flyer(ctx, x, y, size, beat) {
+  const flap = beat * size * 0.45;
+  ctx.beginPath();
+  ctx.moveTo(x + size * 0.9, y - size * 0.1);
+  ctx.lineTo(x + size * 0.2, y - size * 0.18);
+  ctx.lineTo(x - size * 0.35, y - flap - size * 0.7);
+  ctx.lineTo(x - size * 0.2, y);
+  ctx.lineTo(x - size * 0.6, y + size * 0.07);
+  ctx.lineTo(x - size * 0.05, y + size * 0.17);
+  ctx.lineTo(x - size * 0.1, y - flap * 0.8 + size * 0.55);
+  ctx.lineTo(x + size * 0.3, y + size * 0.14);
+  ctx.closePath();
+  ctx.fill();
+}
 
 function eruption(canvas, guests) {
   const ctx = canvas.getContext("2d");
@@ -100,18 +121,7 @@ function eruption(canvas, guests) {
     for (const [i, f] of flyers.entries()) {
       const x = (f.x + time * 0.23) * innerWidth;
       const y = f.y * innerHeight + Math.sin(time * 1.6 + i) * 8;
-      const flap = Math.sin(time * 6 + i) * f.size * 0.45;
-      ctx.beginPath();
-      ctx.moveTo(x + f.size * 0.9, y - 3);
-      ctx.lineTo(x + f.size * 0.2, y - 5);
-      ctx.lineTo(x - f.size * 0.35, y - flap - f.size * 0.7);
-      ctx.lineTo(x - f.size * 0.2, y);
-      ctx.lineTo(x - f.size * 0.6, y + 2);
-      ctx.lineTo(x - f.size * 0.05, y + 5);
-      ctx.lineTo(x - f.size * 0.1, y - flap * 0.8 + f.size * 0.55);
-      ctx.lineTo(x + f.size * 0.3, y + 4);
-      ctx.closePath();
-      ctx.fill();
+      flyer(ctx, x, y, f.size, Math.sin(time * 6 + i));
     }
     frame = requestAnimationFrame(draw);
   }
