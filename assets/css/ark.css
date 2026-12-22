@@ -655,6 +655,8 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
 .ark-beamer .ark-uhr .ark-link, .ark-beamer .ark-uhr-form{ display: none; }
 .ark-beamer .ark-uhr{ font-size: clamp(15px, 2vh, 22px); }
 
+[data-motion="aus"] *, [data-motion="aus"] *::before, [data-motion="aus"] *::after{ animation: none !important; transition: none !important; }
+
 /* ---------- Abhaken ---------- */
 .ark-funken{ position: fixed; z-index: 65; pointer-events: none; }
 .ark-funken i{ position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 2px; }

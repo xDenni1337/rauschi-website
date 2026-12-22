@@ -1,5 +1,7 @@
 // Kurze Effekte für den ARK-Plan: Funken beim Abhaken, Todes-Einblendung und Boss-Auftritt.
-const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+import { moving } from "./ark-bewegung.mjs";
+
+const calm = () => !moving();
 const COLORS = ["#f5a300", "#f0603a", "#17a673", "#3b82f6"];
 const SPARKS = 34;
 

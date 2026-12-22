@@ -8,6 +8,7 @@ import {
   ACHIEVEMENTS, BOSSES, CAUSES, SPECIES, TEAM_ACHIEVEMENTS, TIMER_KINDS,
   bossReadiness, causeName, earned, gearItems, gearStatus,
 } from "./ark-extras.mjs";
+import { moving, setMoving } from "./ark-bewegung.mjs";
 import { celebrate, playChime, playRoar, unlockSound } from "./ark-feier.mjs";
 import { pop, shake, showScene, sparks } from "./ark-effekte.mjs";
 import { createIsland } from "./ark-insel.mjs";
@@ -1253,6 +1254,11 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
     $("arkSound").setAttribute("aria-pressed", String(sound));
   }
 
+  function renderMotion() {
+    $("arkMotion").textContent = moving() ? "Animationen an" : "Animationen aus";
+    $("arkMotion").setAttribute("aria-pressed", String(moving()));
+  }
+
   function renderZen() {
     const root = $("arkZen");
     root.hidden = !zen;
@@ -1485,20 +1491,18 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
     onFrame: moveWalkers,
   });
   // Rollenkarten kippen zur Maus hin
-  if (matchMedia("(hover: hover) and (prefers-reduced-motion: no-preference)").matches) {
-    let tilted = null;
-    $("tab-plan").addEventListener("pointermove", (e) => {
-      const card = e.target.closest(".ark-role");
-      if (tilted && tilted !== card) tilted.style.transform = "";
-      tilted = card;
-      if (!card) return;
-      const r = card.getBoundingClientRect();
-      const x = (e.clientX - r.left) / r.width - 0.5;
-      const y = (e.clientY - r.top) / r.height - 0.5;
-      card.style.transform = `perspective(700px) rotateX(${-y * 9}deg) rotateY(${x * 11}deg) translateY(-4px)`;
-    });
-    $("tab-plan").addEventListener("pointerleave", () => { if (tilted) tilted.style.transform = ""; });
-  }
+  let tilted = null;
+  $("tab-plan").addEventListener("pointermove", (e) => {
+    const card = moving() && e.pointerType === "mouse" ? e.target.closest(".ark-role") : null;
+    if (tilted && tilted !== card) tilted.style.transform = "";
+    tilted = card;
+    if (!card) return;
+    const r = card.getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width - 0.5;
+    const y = (e.clientY - r.top) / r.height - 0.5;
+    card.style.transform = `perspective(700px) rotateX(${-y * 14}deg) rotateY(${x * 18}deg) translateY(-6px)`;
+  });
+  $("tab-plan").addEventListener("pointerleave", () => { if (tilted) tilted.style.transform = ""; });
   $("arkTabs").addEventListener("click", (e) => {
     const next = e.target.closest("[data-tab]")?.dataset.tab;
     if (!next) return;
@@ -1563,6 +1567,12 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
   $("arkBeamerOn").addEventListener("click", () => setBeamer(!beamer));
   $("arkSound").addEventListener("click", () => setSound(!sound));
   renderSound();
+  $("arkMotion").addEventListener("click", () => {
+    setMoving(!moving());
+    renderMotion();
+    if (state) render();
+  });
+  renderMotion();
   document.addEventListener("pointerdown", () => { if (sound) unlockSound(); });
   document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) setBeamer(false); });
   document.addEventListener("keydown", (e) => {

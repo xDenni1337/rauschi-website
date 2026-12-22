@@ -1,4 +1,5 @@
 // Töne und Meilenstein-Feier für den ARK-Plan. Die Töne werden im Browser erzeugt, es gibt keine Audiodateien.
+import { moving } from "./ark-bewegung.mjs";
 
 let audio = null;
 
@@ -180,7 +181,7 @@ export function celebrate({ root, startsAt, title, text, faces, sound }) {
       big.textContent = title;
       sub.textContent = text;
       row.replaceChildren(...faces);
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) stop = eruption(canvas, faces.length);
+      if (moving()) stop = eruption(canvas, faces.length);
       if (sound()) playFanfare();
     }
     if (Date.now() > hideAt) close();
