@@ -1,7 +1,7 @@
 // Gemeinsame Aufgabenliste für die ARK-Runde (Seite /ark/).
 // Ohne Login: Wer den Link kennt, kann mitmachen. "by" sagt nur, wer man auf der Seite ist.
 // Gespeichert in Netlify Blobs, Store "ark", Schlüssel "aufgaben".
-//   GET    /api/ark         -> { rev, players, tasks, roles, checks, milestones }
+//   GET    /api/ark         -> { rev, players, tasks, roles, checks, milestones, quests, help }
 //   POST   /api/ark         -> { by, title, assignees: [...] } anlegen, je Spieler eine Aufgabe
 //                              (leere Liste = noch nicht vergeben)
 //   PATCH  /api/ark?id=...  -> { by, done } abhaken oder { by, assignee } zuordnen
@@ -10,10 +10,13 @@
 //   PUT    /api/ark?role=...      -> { by } Rolle nehmen, { by, take: false } wieder abgeben
 //   PUT    /api/ark?check=...     -> { by, done } Aufgabe der Rolle abhaken
 //   PUT    /api/ark?milestone=... -> { by, done } Meilenstein abschließen oder wieder öffnen
+//   PUT    /api/ark?quest=...     -> { by, done } Nebenquest abhaken
+//   PUT    /api/ark?help=...      -> { by, action } Hilfe bei einer Aufgabe:
+//                                    ask (anfordern), join (ich helfe), leave (doch nicht), close (erledigt)
 import { getStore } from "@netlify/blobs";
 import { randomUUID } from "node:crypto";
 import { json } from "../lib/auth.mjs";
-import { MILESTONES, ROLES, currentIndex, lookup, openCount } from "../../assets/js/ark-plan.mjs";
+import { MILESTONES, QUESTS, ROLES, currentIndex, lookup, openCount } from "../../assets/js/ark-plan.mjs";
 
 // Die id steckt in den gespeicherten Aufgaben und sollte gleich bleiben, der Name ist frei änderbar.
 const PLAYERS = [
@@ -37,7 +40,9 @@ const respond = (status, data) => json(status, { players: PLAYERS, ...data });
 // checks:     Schlüssel der Aufgabe -> { by, at }. Hängt an der Rolle, nicht am Spieler,
 //             damit beim Rollentausch nichts verloren geht.
 // milestones: Meilenstein -> { by, at }
-const EMPTY = { rev: 0, tasks: [], roles: {}, checks: {}, milestones: {} };
+// quests:     Nebenquest -> { by, at }
+// help:       Schlüssel der Aufgabe -> { by, at, helper }, nur offene Anfragen
+const EMPTY = { rev: 0, tasks: [], roles: {}, checks: {}, milestones: {}, quests: {}, help: {} };
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -129,44 +134,87 @@ function remove(id, body) {
 }
 
 const stamp = (by) => ({ by, at: new Date().toISOString() });
+const filterHelp = (help, keep) => Object.fromEntries(Object.entries(help).filter(([k, h]) => keep(k, h)));
 const without = (obj, key) => Object.fromEntries(Object.entries(obj).filter(([k]) => k !== key));
 
 // Jeder hat höchstens eine Rolle. Wer eine andere nimmt, gibt die alte frei.
 function takeRole(roleId, { by, take = true }) {
   if (!ROLES.some((r) => r.id === roleId)) throw new HttpError(400, "Unbekannte Rolle.");
-  return update(({ roles }) => {
+  return update(({ roles, help }) => {
     const holder = roles[roleId];
     if (holder && holder !== by) {
       throw new HttpError(409, `Die Rolle hat schon ${PLAYERS.find((p) => p.id === holder)?.name}.`);
     }
     const others = Object.entries(roles).filter(([, player]) => player !== by);
-    if (!take) return { roles: Object.fromEntries(others) };
-    return { roles: { ...Object.fromEntries(others), [roleId]: by } };
+    const next = Object.fromEntries(others);
+    if (take) next[roleId] = by;
+    // Mit der alten Rolle verfallen auch die eigenen Hilferufe
+    const kept = holder === by && take ? help : filterHelp(help, (key, h) => h.by !== by);
+    return { roles: next, help: kept };
   });
 }
 
 function check(key, { by, done }) {
   const entry = lookup(key);
   if (!entry) throw new HttpError(404, "Die Aufgabe gibt es nicht mehr. Bitte die Seite neu laden.");
-  return update(({ roles, checks, milestones }) => {
+  return update(({ roles, checks, milestones, help }) => {
     // Aufgaben einer unbesetzten Rolle darf jeder übernehmen, sonst käme niemand weiter
     const holder = roles[entry.role.id];
     if (holder && holder !== by) throw new HttpError(403, "Abhaken kann nur, wer diese Rolle hat.");
     if (milestones[entry.milestone.id]) throw new HttpError(409, "Der Meilenstein ist schon geschafft.");
-    return { checks: done ? { ...checks, [key]: checks[key] ?? stamp(by) } : without(checks, key) };
+    if (!done) return { checks: without(checks, key) };
+    return { checks: { ...checks, [key]: checks[key] ?? stamp(by) }, help: without(help, key) };
+  });
+}
+
+function setQuest(id, { by, done }) {
+  if (!QUESTS.some((q) => q.id === id)) throw new HttpError(404, "Die Nebenquest gibt es nicht mehr. Bitte die Seite neu laden.");
+  return update(({ quests }) => ({
+    quests: done ? { ...quests, [id]: quests[id] ?? stamp(by) } : without(quests, id),
+  }));
+}
+
+function setHelp(key, { by, action }) {
+  const entry = lookup(key);
+  if (!entry) throw new HttpError(404, "Die Aufgabe gibt es nicht mehr. Bitte die Seite neu laden.");
+  return update(({ roles, checks, milestones, help }) => {
+    if (action === "ask") {
+      if (roles[entry.role.id] !== by) throw new HttpError(403, "Hilfe holen kann nur, wer diese Rolle hat.");
+      if (checks[key] || milestones[entry.milestone.id]) throw new HttpError(409, "Die Aufgabe ist schon erledigt.");
+      return help[key] ? {} : { help: { ...help, [key]: { ...stamp(by), helper: null } } };
+    }
+    const request = help[key];
+    if (!request) throw new HttpError(404, "Die Anfrage ist schon erledigt.");
+    if (action === "join") {
+      if (request.by === by) throw new HttpError(400, "Dir selbst kannst du nicht helfen.");
+      if (request.helper && request.helper !== by) throw new HttpError(409, "Da hilft schon jemand.");
+      return { help: { ...help, [key]: { ...request, helper: by } } };
+    }
+    if (action === "leave") {
+      if (request.helper !== by) throw new HttpError(403, "Du hilfst hier gerade nicht.");
+      return { help: { ...help, [key]: { ...request, helper: null } } };
+    }
+    if (action === "close") {
+      if (request.by !== by && request.helper !== by) throw new HttpError(403, "Schließen können nur die beiden, die es betrifft.");
+      return { help: without(help, key) };
+    }
+    throw new HttpError(400, "Unbekannte Aktion.");
   });
 }
 
 function setMilestone(id, { by, done }) {
   const i = MILESTONES.findIndex((m) => m.id === id);
   if (i < 0) throw new HttpError(404, "Unbekannter Meilenstein.");
-  return update(({ checks, milestones }) => {
+  return update(({ checks, milestones, help }) => {
     if (done) {
       if (milestones[id]) return {}; // zwei haben gleichzeitig gedrückt
       if (currentIndex(milestones) !== i) throw new HttpError(409, "Erst ist der vorige Meilenstein dran.");
       const open = openCount(MILESTONES[i], checks);
       if (open) throw new HttpError(409, `Es ${open === 1 ? "ist noch 1 Aufgabe" : `sind noch ${open} Aufgaben`} offen.`);
-      return { milestones: { ...milestones, [id]: stamp(by) } };
+      return {
+        milestones: { ...milestones, [id]: stamp(by) },
+        help: filterHelp(help, (key) => lookup(key)?.milestone.id !== id),
+      };
     }
     if (currentIndex(milestones) !== i + 1) throw new HttpError(409, "Nur der letzte geschaffte Meilenstein lässt sich wieder öffnen.");
     return { milestones: without(milestones, id) };
@@ -187,6 +235,8 @@ export default async (req) => {
       if (params.has("role")) return respond(200, await takeRole(params.get("role"), body));
       if (params.has("check")) return respond(200, await check(params.get("check"), body));
       if (params.has("milestone")) return respond(200, await setMilestone(params.get("milestone"), body));
+      if (params.has("quest")) return respond(200, await setQuest(params.get("quest"), body));
+      if (params.has("help")) return respond(200, await setHelp(params.get("help"), body));
       throw new HttpError(400, "Keine Änderung angegeben.");
     }
 

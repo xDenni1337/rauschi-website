@@ -9,27 +9,61 @@ extraCss: /assets/css/ark.css
 ---
 
 <div class="ark" id="ark">
-  <header class="ark-head">
-    <h1>ARK-Plan</h1>
-    <p class="muted">Fünf Rollen, sieben Meilensteine, am Ende der Endboss. Alle sehen denselben Stand.</p>
-  </header>
+  <section class="ark-hero" aria-label="Fortschritt">
+    <header class="ark-hero-head">
+      <div>
+        <h1>ARK-Plan</h1>
+        <p id="arkNow">Fünf Rollen, sieben Meilensteine, am Ende der Endboss.</p>
+      </div>
+      <p class="ark-total"><strong id="arkTotal">0 %</strong> <span>vom Spiel geschafft</span></p>
+    </header>
+    <div class="ark-totalbar" id="arkTotalBar" aria-hidden="true"></div>
 
-  <section class="ark-who" aria-labelledby="arkWhoTitle">
-    <h2 class="ark-label" id="arkWhoTitle">Wer bist du?</h2>
-    <div class="ark-players" id="arkPlayers" role="group" aria-labelledby="arkWhoTitle"></div>
+    <div class="ark-mapwrap" id="arkMapWrap">
+      <div class="ark-map">
+        <svg viewBox="0 0 920 270" aria-hidden="true">
+          <defs>
+            <linearGradient id="arkSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#081716"/><stop offset=".6" stop-color="#12372f"/><stop offset="1" stop-color="#2b5a45"/></linearGradient>
+            <linearGradient id="arkBeam" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="currentColor" stop-opacity=".75"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient>
+            <radialGradient id="arkGlow"><stop offset="0" stop-color="#ff8a3d" stop-opacity=".7"/><stop offset="1" stop-color="#ff8a3d" stop-opacity="0"/></radialGradient>
+          </defs>
+          <rect width="920" height="270" fill="url(#arkSky)"/>
+          <g fill="#cfe9dd"><circle cx="60" cy="34" r="1.2"/><circle cx="148" cy="62" r="1"/><circle cx="233" cy="24" r="1.4"/><circle cx="317" cy="52" r="1"/><circle cx="402" cy="30" r="1.2"/><circle cx="498" cy="58" r="1"/><circle cx="561" cy="20" r="1.4"/><circle cx="655" cy="44" r="1"/><circle cx="706" cy="18" r="1.1"/></g>
+          <g class="ark-beams"><path style="color:#5dd68a" d="M258 0h8v190h-8z" fill="url(#arkBeam)"/><path style="color:#6db3ff" d="M516 0h8v170h-8z" fill="url(#arkBeam)"/><path style="color:#ff7272" d="M640 0h8v170h-8z" fill="url(#arkBeam)"/></g>
+          <circle cx="836" cy="52" r="92" fill="url(#arkGlow)"/>
+          <path d="M330 270 420 150 452 172 512 96 556 142 604 104 690 196 740 270Z" fill="#1d4a44"/>
+          <path d="M512 96 534 119 522 124 511 114 499 126 492 121ZM604 104 626 127 613 131 603 121 592 129 588 117Z" fill="#d9efe8"/>
+          <path d="M650 270 780 92 808 52 822 62 836 56 852 63 866 52 920 128V270Z" fill="#2a2523"/>
+          <path d="M808 52 822 62 836 56 852 63 866 52 858 74 846 70 842 104 834 78 826 88 820 70Z" fill="#ff8a3d"/>
+          <path d="M0 236C70 214 120 206 190 212 280 196 330 226 420 204 520 184 600 214 700 196 790 176 860 184 920 168V270H0Z" fill="#123129"/>
+          <g fill="#0c241e"><path d="M112 226l9-30 9 30zM128 228l7-24 7 24zM236 222l10-34 10 34zM364 226l9-30 9 30zM380 224l7-24 7 24zM478 212l9-30 9 30zM498 210l7-24 7 24zM604 214l10-34 10 34zM742 204l9-30 9 30z"/></g>
+          <path d="M0 250C40 240 70 246 110 252 160 260 200 262 260 270H0Z" fill="#c9a86a"/>
+          <path d="M0 262C40 254 80 260 130 270H0Z" fill="#2d8f9b"/>
+          <g id="arkTrail" fill="none" stroke-linecap="round"></g>
+        </svg>
+        <div id="arkNodes" role="group" aria-label="Meilensteine"></div>
+        <div id="arkPins" aria-hidden="true"></div>
+      </div>
+    </div>
+
+    <p class="ark-who" id="arkWho"></p>
+    <div class="ark-players" id="arkPlayers"></div>
   </section>
 
   <p class="ark-status" id="arkStatus" role="status">Der Plan wird geladen …</p>
+  <div id="arkHelp"></div>
 
   <div class="ark-tabs" id="arkTabs" role="group" aria-label="Bereich" hidden>
     <button type="button" data-tab="plan" aria-pressed="true">Mein Plan</button>
     <button type="button" data-tab="team" aria-pressed="false">Team</button>
+    <button type="button" data-tab="quests" aria-pressed="false">Nebenquests</button>
     <button type="button" data-tab="extra" aria-pressed="false">Extra-Aufgaben <span id="arkExtraCount"></span></button>
     <button type="button" data-tab="hilfe" aria-pressed="false">Spickzettel</button>
   </div>
 
   <div id="tab-plan" hidden></div>
   <div id="tab-team" hidden></div>
+  <div id="tab-quests" hidden></div>
 
   <div id="tab-extra" hidden>
     <p class="ark-intro muted">Für alles, was nicht im Plan steht: selbst eintragen, anderen geben oder offen lassen.</p>
@@ -135,6 +169,7 @@ extraCss: /assets/css/ark.css
     </section>
   </div>
 
+  <div class="ark-toasts" id="arkToasts" role="status"></div>
   <noscript><p>Für den Plan muss JavaScript eingeschaltet sein.</p></noscript>
 </div>
 <script type="module" src="/assets/js/ark.js"></script>

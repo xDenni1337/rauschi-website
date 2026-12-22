@@ -1,19 +1,22 @@
 // ARK-Plan: Rollen, Meilensteine und Extra-Aufgaben. Der Stand liegt gemeinsam hinter /api/ark,
 // die Inhalte stehen in ark-plan.mjs. Wer man ist, merkt sich nur das eigene Gerät.
-import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-plan.mjs";
+import {
+  MILESTONES, QUESTS, QUEST_LEVELS, ROLES, currentIndex, lookup, milestoneShare, openCount,
+  rankHelpers, roleProgress, roleShare, roleTasks, totalShare,
+} from "./ark-plan.mjs";
 
 (() => {
   const API = "/api/ark";
   const KEY = "ark_player";
-  const TABS = ["plan", "team", "extra", "hilfe"];
-  const POLL_MS = 15000;
+  const TABS = ["plan", "team", "quests", "extra", "hilfe"];
+  const POLL_MS = 10000;
   const $ = (id) => document.getElementById(id);
   const board = $("arkBoard");
   const form = $("arkForm");
   const titleInput = $("arkTitle");
   const status = $("arkStatus");
 
-  let state = null; // { rev, players, tasks, roles, checks, milestones }
+  let state = null; // { rev, players, tasks, roles, checks, milestones, quests, help }
   let me = null;
   let pending = 0; // laufende Änderungen
   let queue = Promise.resolve();
@@ -38,6 +41,18 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
     }
     node.append(...children.filter((c) => c !== null && c !== undefined));
     return node;
+  }
+
+  const NS = "http://www.w3.org/2000/svg";
+  const percent = (share) => `${Math.floor(share * 100)} %`;
+
+  // Balken und Ringe wachsen vom letzten gezeigten Wert aus, obwohl alles neu gezeichnet wird
+  const lastShare = new Map();
+  function grow(key, share, apply) {
+    apply(lastShare.get(key) ?? 0);
+    if (lastShare.get(key) === share) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => apply(share)));
+    lastShare.set(key, share);
   }
 
   const nameOf = (id) => state.players.find((p) => p.id === id)?.name || "?";
@@ -65,6 +80,29 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
     return data;
   }
 
+  // Was haben die anderen seit dem letzten Stand geschafft?
+  function announce(old, next) {
+    const fresh = (field) => Object.entries(next[field]).filter(([k, v]) => !old[field][k] && v.by !== me);
+    const [milestone] = fresh("milestones");
+    if (milestone) {
+      const m = MILESTONES.find((x) => x.id === milestone[0]);
+      return toast(`Meilenstein geschafft: ${m.finale.title}`, true);
+    }
+    const checks = fresh("checks");
+    const names = [...new Set(checks.map(([, v]) => nameOf(v.by)))];
+    if (checks.length === 1) toast(`${names[0]} hat erledigt: ${lookup(checks[0][0])?.task.title}`);
+    else if (checks.length) toast(`${names.join(" und ")}: ${checks.length} Aufgaben erledigt`);
+    for (const [id, v] of fresh("quests").slice(0, 2)) {
+      toast(`${nameOf(v.by)} hat eine Nebenquest geschafft: ${QUESTS.find((q) => q.id === id)?.title}`);
+    }
+  }
+
+  function toast(text, big = false) {
+    const node = el("p", { class: "ark-toast" + (big ? " is-big" : "") }, text);
+    $("arkToasts").append(node);
+    setTimeout(() => node.remove(), big ? 9000 : 6000);
+  }
+
   async function refresh() {
     if (pending) return;
     // Eine offene Auswahlliste nicht unter den Fingern wegziehen
@@ -74,7 +112,9 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
       if (pending) return;
       const first = !state;
       if (first || data.rev > state.rev) {
+        const old = state;
         state = data;
+        if (old) announce(old, data);
         if (!state.players.some((p) => p.id === me)) me = null;
         if (first && me) chosen = new Set([me]);
         render();
@@ -85,7 +125,7 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
     }
   }
 
-  const prompt = () => say(me ? "" : "Tippe auf deinen Namen, dann kannst du loslegen.");
+  const prompt = () => say("");
 
   // Änderung sofort anzeigen, nacheinander senden und danach den Stand vom Server übernehmen
   function mutate(optimistic, method, target, body) {
@@ -223,24 +263,194 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
     return section;
   }
 
+  function choosePlayer(id) {
+    me = id;
+    chosen = new Set(id ? [id] : []);
+    confirmId = null;
+    pickingRole = false;
+    shown = null;
+    try { id ? localStorage.setItem(KEY, id) : localStorage.removeItem(KEY); } catch (e) {}
+    prompt();
+    render();
+  }
+
   function renderPlayers() {
-    $("arkPlayers").replaceChildren(...state.players.map((p) =>
-      el("button", {
+    $("arkWho").replaceChildren(...(me
+      ? ["Live-Stand der Gruppe", el("button", { type: "button", class: "ark-link", onclick: () => choosePlayer(null) }, `Nicht ${nameOf(me)}?`)]
+      : ["Wer bist du? Tippe auf deine Karte."]));
+
+    const m = MILESTONES[Math.min(current(), MILESTONES.length - 1)];
+    $("arkPlayers").replaceChildren(...state.players.map((p) => {
+      const role = roleOf(p.id);
+      const step = role ? roleProgress(m, role.id, state) : { done: 0, total: 1 };
+      const all = role ? roleShare(role.id, state) : 0;
+      const quests = Object.values(state.quests).filter((q) => q.by === p.id).length;
+      const asks = Object.values(state.help).some((h) => h.by === p.id);
+      const helps = Object.values(state.help).find((h) => h.helper === p.id);
+
+      const ring = el("span", { class: "ark-ring", data: { player: p.id } }, el("span", {}, p.name.slice(0, 2)));
+      grow(`ring-${p.id}`, step.done / step.total, (v) => ring.style.setProperty("--share", v));
+      const note = helps ? `hilft ${nameOf(helps.by)}` : asks ? "braucht Hilfe" : quests ? `${quests} ${quests === 1 ? "Nebenquest" : "Nebenquests"}` : "";
+
+      const content = [
+        ring,
+        el("span", { class: "ark-player-text" },
+          el("span", { class: "ark-player-name" }, p.name, p.id === me ? el("span", { class: "ark-you" }, "du") : null),
+          el("span", { class: "ark-player-role" }, role ? role.name : "noch ohne Rolle")),
+        el("span", { class: "ark-player-stats" },
+          el("span", {}, role ? `${step.done} von ${step.total}` : "–"),
+          el("span", {}, `gesamt ${percent(all)}`)),
+        el("span", { class: "ark-player-note" + (asks && !helps ? " is-asking" : "") }, note),
+      ];
+      const props = { class: "ark-player" + (p.id === me ? " is-me" : "") };
+      return me
+        ? el("div", props, ...content)
+        : el("button", { ...props, type: "button", data: { focus: `player-${p.id}` }, onclick: () => choosePlayer(p.id) }, ...content);
+    }));
+  }
+
+  // ---------- Inselkarte ----------
+  // Punkte der Meilensteine auf der Karte (920 x 270), davor der Start am Strand
+  const START = [20, 244];
+  const NODES = [[92, 216], [212, 186], [338, 200], [462, 160], [584, 172], [708, 126], [836, 64]];
+  const trail = []; // je Meilenstein der Weg dorthin
+
+  function drawTrail() {
+    const points = [START, ...NODES];
+    NODES.forEach(([x, y], i) => {
+      const [px, py] = points[i];
+      const mid = (px + x) / 2;
+      const d = `M${px} ${py}C${mid} ${py} ${mid} ${y} ${x} ${y}`;
+      const path = (cls) => {
+        const node = document.createElementNS(NS, "path");
+        node.setAttribute("d", d);
+        node.setAttribute("class", cls);
+        node.setAttribute("pathLength", "1");
+        $("arkTrail").append(node);
+        return node;
+      };
+      path("ark-trail-base");
+      trail.push(path("ark-trail-done"));
+    });
+  }
+
+  const place = (node, x, y) => {
+    node.style.left = `${(x / 920) * 100}%`;
+    node.style.top = `${(y / 270) * 100}%`;
+  };
+
+  function renderHero() {
+    const now = current();
+    const total = totalShare(state);
+    $("arkTotal").textContent = percent(total);
+    $("arkNow").textContent = now === MILESTONES.length
+      ? "Ihr habt ARK durchgespielt. Glückwunsch!"
+      : `Meilenstein ${now + 1} von ${MILESTONES.length}: ${MILESTONES[now].name}, ${percent(milestoneShare(MILESTONES[now], state))} geschafft`;
+
+    $("arkTotalBar").replaceChildren(...MILESTONES.map((m) => {
+      const fill = el("span");
+      grow(`total-${m.id}`, milestoneShare(m, state), (v) => { fill.style.width = `${v * 100}%`; });
+      return el("span", {}, fill);
+    }));
+
+    MILESTONES.forEach((m, i) => grow(`trail-${m.id}`, milestoneShare(m, state), (v) => {
+      trail[i].style.strokeDasharray = `${v} 2`;
+      trail[i].style.opacity = v ? 1 : 0;
+    }));
+
+    $("arkNodes").replaceChildren(...MILESTONES.map((m, i) => {
+      const text = i < now ? "geschafft" : i === now ? "aktuell" : "kommt noch";
+      const node = el("button", {
         type: "button",
-        class: "ark-player",
-        data: { focus: `player-${p.id}` },
-        "aria-pressed": String(p.id === me),
+        class: `ark-node ${i < now ? "is-done" : i === now ? "is-now" : ""}`,
+        data: { focus: `step-${m.id}` },
+        "aria-pressed": String(i === viewed()),
+        "aria-label": `Meilenstein ${i + 1}: ${m.name}, ${text}`,
         onclick: () => {
-          me = p.id;
-          chosen = new Set([me]);
-          confirmId = null;
-          pickingRole = false;
-          shown = null;
-          try { localStorage.setItem(KEY, me); } catch (e) {}
-          prompt();
+          shown = i;
+          if (tab !== "team") tab = "plan";
           render();
         },
-      }, avatar(p), p.name)));
+      }, el("span", { class: "ark-node-no" }, i < now ? "✓" : String(i + 1)), el("span", { class: "ark-node-name" }, m.name));
+      place(node, ...NODES[i]);
+      return node;
+    }));
+
+    // Jeder Spieler steht auf dem Weg zum aktuellen Meilenstein, so weit wie seine Aufgaben
+    const i = Math.min(now, MILESTONES.length - 1);
+    const length = trail[i].getTotalLength();
+    const stacks = [];
+    const pins = state.players.filter((p) => roleOf(p.id)).map((p) => {
+      const { done, total: sum } = roleProgress(MILESTONES[i], roleOf(p.id).id, state);
+      const point = trail[i].getPointAtLength(length * (0.06 + 0.8 * (done / sum)));
+      return { p, x: point.x, y: point.y };
+    }).sort((a, b) => a.x - b.x).map((pin) => {
+      const near = stacks.filter((x) => pin.x - x < 26).length;
+      stacks.push(pin.x);
+      const node = el("span", { class: "ark-pin", data: { player: pin.p.id } }, pin.p.name.slice(0, 2));
+      node.style.setProperty("--stem", `${14 + near * 25}px`);
+      place(node, pin.x, pin.y);
+      return node;
+    });
+    $("arkPins").replaceChildren(...pins);
+  }
+
+  // ---------- Hilfe ----------
+  const sendHelp = (key, action, optimistic) =>
+    mutate(optimistic, "PUT", { help: key }, { action }).catch(() => {});
+  const patchHelp = (key, value) => {
+    const { [key]: old, ...rest } = state.help;
+    state.help = value ? { ...rest, [key]: value } : rest;
+  };
+  const askHelp = (key) => sendHelp(key, "ask", () => patchHelp(key, { by: me, at: new Date().toISOString(), helper: null }));
+  const joinHelp = (key) => sendHelp(key, "join", () => patchHelp(key, { ...state.help[key], helper: me }));
+  const leaveHelp = (key) => sendHelp(key, "leave", () => patchHelp(key, { ...state.help[key], helper: null }));
+  const closeHelp = (key) => sendHelp(key, "close", () => patchHelp(key, null));
+
+  const reason = (r) =>
+    `${ROLES.find((x) => x.id === r.roleId).name}, ${r.done} von ${r.total} Aufgaben erledigt${r.busy ? ", hilft gerade schon jemandem" : ""}`;
+
+  function renderHelp() {
+    const open = Object.entries(state.help).filter(([key]) => lookup(key)).sort(([, a], [, b]) => a.at.localeCompare(b.at));
+    let forMe = 0;
+    $("arkHelp").replaceChildren(...open.map(([key, h]) => {
+      const { task } = lookup(key);
+      const [best, second] = rankHelpers(key, state);
+      const mine = h.by === me;
+      const iAmBest = Boolean(me) && !h.helper && best?.player === me;
+      if (iAmBest) forMe++;
+
+      let head;
+      let detail;
+      if (h.helper) {
+        head = h.helper === me ? `Du hilfst ${nameOf(h.by)}` : mine ? `${nameOf(h.helper)} hilft dir` : `${nameOf(h.helper)} hilft ${nameOf(h.by)}`;
+        detail = null;
+      } else {
+        head = iAmBest ? `${nameOf(h.by)} braucht dich` : mine ? "Du suchst Hilfe" : `${nameOf(h.by)} braucht Hilfe`;
+        detail = best
+          ? [`Am besten hilft ${iAmBest ? "du selbst" : nameOf(best.player)} (${reason(best)}).`.replace("hilft du selbst", "hilfst du"),
+             second ? ` Sonst ${second.player === me ? "du" : nameOf(second.player)}.` : ""].join("")
+          : "Sobald noch jemand eine Rolle hat, steht hier ein Vorschlag.";
+      }
+
+      const button = (text, onclick, primary) =>
+        el("button", { type: "button", class: `btn ${primary ? "btn-primary" : "btn-ghost"}`, data: { focus: `help-${text}-${key}` }, onclick }, text);
+      const actions = [];
+      if (me && !mine && !h.helper) actions.push(button("Ich helfe", () => joinHelp(key), true));
+      if (h.helper === me) actions.push(button("Doch nicht", () => leaveHelp(key)));
+      if (mine || h.helper === me) actions.push(button(h.helper ? "Fertig geholfen" : "Zurückziehen", () => closeHelp(key)));
+
+      const face = h.helper || best?.player;
+      return el("section", { class: "ark-helpcard" + (iAmBest ? " is-forme" : "") },
+        avatar(state.players.find((p) => p.id === h.by)),
+        face ? el("span", { class: "ark-helparrow", "aria-hidden": "true" }, h.helper ? "+" : "?") : null,
+        face ? avatar(state.players.find((p) => p.id === face)) : null,
+        el("div", { class: "ark-helptext" },
+          el("strong", {}, head), el("span", {}, task.title), detail ? el("span", { class: "muted" }, detail) : null),
+        el("div", { class: "ark-chips" }, ...actions));
+    }));
+    document.title = document.title.replace(/^\(\d+\) /, "");
+    if (forMe) document.title = `(${forMe}) ${document.title}`;
   }
 
   // ---------- Plan ----------
@@ -249,14 +459,9 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
   const current = () => currentIndex(state.milestones);
   const viewed = () => Math.min(shown ?? current(), MILESTONES.length - 1);
 
-  function progress(milestone, role) {
-    const tasks = roleTasks(milestone, role.id);
-    return { done: tasks.filter((task) => state.checks[task.key]).length, total: tasks.length };
-  }
-
-  function bar({ done, total }, playerId) {
+  function bar({ done, total }, key, playerId) {
     const fill = el("span", { data: playerId ? { player: playerId } : {} });
-    fill.style.width = `${(done / total) * 100}%`;
+    grow(key, done / total, (v) => { fill.style.width = `${v * 100}%`; });
     return el("div", { class: "ark-bar", "aria-hidden": "true" }, fill);
   }
 
@@ -271,12 +476,14 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
   function setCheck(key, done) {
     mutate(() => {
       const { [key]: old, ...rest } = state.checks;
-      state.checks = done ? { ...rest, [key]: { by: me } } : rest;
+      state.checks = done ? { ...rest, [key]: { by: me, at: new Date().toISOString() } } : rest;
+      if (done) patchHelp(key, null);
     }, "PUT", { check: key }, { done }).catch(() => {});
   }
 
   function setMilestone(milestone, done) {
     mutate(null, "PUT", { milestone: milestone.id }, { done }).then(() => {
+      if (done) toast(`Meilenstein geschafft: ${milestone.finale.title}`, true);
       shown = null;
       render();
       $("ark").scrollIntoView({ block: "start" });
@@ -308,21 +515,6 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
       })));
   }
 
-  function stepper() {
-    const now = current();
-    return el("ol", { class: "ark-steps" }, ...MILESTONES.map((m, i) => {
-      const stateText = i < now ? "geschafft" : i === now ? "aktuell" : "kommt noch";
-      return el("li", {}, el("button", {
-        type: "button",
-        class: `ark-step ${i < now ? "is-done" : i === now ? "is-now" : ""}`,
-        data: { focus: `step-${m.id}` },
-        "aria-pressed": String(i === viewed()),
-        "aria-label": `Meilenstein ${i + 1}: ${m.name}, ${stateText}`,
-        onclick: () => { shown = i; render(); },
-      }, el("span", { class: "ark-step-no" }, i < now ? "✓" : String(i + 1)), el("span", { class: "ark-step-name" }, m.name)));
-    }));
-  }
-
   function milestoneHead() {
     const i = viewed();
     const m = MILESTONES[i];
@@ -343,14 +535,25 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
         el("div", { class: "ark-task-main" }, el("span", { class: "ark-mark", "aria-hidden": "true" }, done ? "✓" : ""), text,
           done ? el("span", { class: "ark-sr" }, " (erledigt)") : null));
     }
-    return el("li", { class: "ark-task" + (done ? " is-done" : "") },
+    // Hilfe holen geht nur bei eigenen, offenen Aufgaben
+    const own = withHow && !done && state.roles[lookup(task.key).role.id] === me;
+    const asked = state.help[task.key];
+    return el("li", { class: "ark-task" + (done ? " is-done" : "") + (asked ? " is-asking" : "") },
       el("label", { class: "ark-task-main" },
         el("input", {
           type: "checkbox",
           checked: done,
           data: { focus: `plan-${task.key}` },
           onchange: (e) => setCheck(task.key, e.target.checked),
-        }), text));
+        }), text),
+      own ? el("button", {
+        type: "button",
+        class: "ark-small ark-ask",
+        data: { focus: `ask-${task.key}` },
+        "aria-label": asked ? `Hilferuf zu „${task.title}“ zurückziehen` : `Hilfe holen bei „${task.title}“`,
+        "aria-pressed": String(Boolean(asked)),
+        onclick: () => (asked ? closeHelp(task.key) : askHelp(task.key)),
+      }, asked ? (asked.helper ? `${nameOf(asked.helper)} hilft` : "Hilfe gesucht") : "Hilfe") : null);
   }
 
   function finaleCard() {
@@ -388,25 +591,65 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
       foot);
   }
 
-  function teamBars() {
-    const m = MILESTONES[viewed()];
-    return el("section", { class: "card ark-teambars" },
-      el("h3", {}, "Stand im Team"),
-      el("ul", {}, ...ROLES.map((role) => {
-        const holder = holderOf(role);
-        const p = progress(m, role);
-        return el("li", {},
-          holder ? avatar(holder) : el("span", { class: "ark-avatar is-empty", "aria-hidden": "true" }, "?"),
-          el("div", {},
-            el("div", { class: "ark-teamline" },
-              el("span", {}, el("strong", {}, role.name), ` ${holder ? holder.name : "noch frei"}`),
-              el("span", { class: "ark-count" }, `${p.done} von ${p.total}`)),
-            bar(p, holder?.id)));
-      })));
+  function ago(iso) {
+    const min = Math.floor((Date.now() - new Date(iso)) / 60000);
+    if (min < 1) return "gerade eben";
+    if (min < 60) return `vor ${min} Min.`;
+    if (min < 24 * 60) return `vor ${Math.floor(min / 60)} Std.`;
+    return new Date(iso).toLocaleDateString("de-DE", { day: "numeric", month: "long" });
+  }
+
+  function feed() {
+    const entries = [
+      ...Object.entries(state.checks).map(([key, v]) => ({ ...v, text: lookup(key)?.task.title })),
+      ...Object.entries(state.quests).map(([id, v]) => ({ ...v, text: QUESTS.find((q) => q.id === id)?.title })),
+      ...Object.entries(state.milestones).map(([id, v]) => ({ ...v, text: `Meilenstein: ${MILESTONES.find((m) => m.id === id)?.name}` })),
+    ].filter((x) => x.text).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+    return el("section", { class: "card ark-feed" },
+      el("h3", {}, "Zuletzt geschafft"),
+      entries.length
+        ? el("ul", {}, ...entries.map((x) => el("li", {},
+            avatar(state.players.find((p) => p.id === x.by)),
+            el("span", {}, x.text, el("span", { class: "ark-task-from muted" }, `${nameOf(x.by)}, ${ago(x.at)}`)))))
+        : el("p", { class: "muted" }, "Noch nichts. Wer setzt den ersten Haken?"));
+  }
+
+  function questsTab() {
+    const done = Object.keys(state.quests).filter((id) => QUESTS.some((q) => q.id === id)).length;
+    return [
+      el("div", { class: "ark-mhead" },
+        el("p", { class: "ark-kicker" }, "Freiwillig, zählt nicht für die Meilensteine"),
+        el("h2", {}, `Nebenquests: ${done} von ${QUESTS.length}`),
+        bar({ done, total: QUESTS.length }, "quests")),
+      ...QUEST_LEVELS.flatMap((level) => [
+        el("div", { class: "ark-qhead" }, el("h3", {}, level.name), el("p", { class: "muted" }, level.text)),
+        el("div", { class: "ark-quests" }, ...QUESTS.filter((q) => q.level === level.id).map((q) => {
+          const hit = state.quests[q.id];
+          return el("label", { class: "ark-quest" + (hit ? " is-done" : "") },
+            el("input", {
+              type: "checkbox",
+              checked: Boolean(hit),
+              disabled: !me,
+              data: { focus: `quest-${q.id}` },
+              onchange: (e) => setQuest(q.id, e.target.checked),
+            }),
+            el("span", {},
+              el("span", { class: "ark-task-title" }, q.title),
+              el("span", { class: "ark-how" }, hit ? `${nameOf(hit.by)}, ${ago(hit.at)}` : q.how)));
+        })),
+      ]),
+    ];
+  }
+
+  function setQuest(id, done) {
+    mutate(() => {
+      const { [id]: old, ...rest } = state.quests;
+      state.quests = done ? { ...rest, [id]: { by: me, at: new Date().toISOString() } } : rest;
+    }, "PUT", { quest: id }, { done }).catch(() => {});
   }
 
   function planTab() {
-    if (!me) return [el("p", { class: "ark-intro" }, "Wähl zuerst oben deinen Namen."), el("div", { class: "ark-roles" }, ...ROLES.map((role) => {
+    if (!me) return [el("p", { class: "ark-intro" }, "Tippe oben auf deine Karte, dann kannst du eine dieser Rollen nehmen."), el("div", { class: "ark-roles" }, ...ROLES.map((role) => {
       const holder = holderOf(role);
       return el("article", { class: "card ark-role" }, el("h3", {}, role.name), el("p", { class: "ark-motto" }, role.motto), el("p", {}, role.text),
         el("p", { class: "ark-holder" }, holder ? avatar(holder) : null, holder ? `Hat ${holder.name}` : "Noch frei"));
@@ -416,14 +659,12 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
 
     const m = MILESTONES[viewed()];
     const tasks = roleTasks(m, role.id);
-    const p = progress(m, role);
+    const p = roleProgress(m, role.id, state);
     const canCheck = !state.milestones[m.id];
     const list = (items) => el("ul", { class: "ark-list" }, ...items.map((task) => planItem(task, canCheck, true)));
-    const allDone = current() === MILESTONES.length;
+    const focus = m.focus[role.id];
 
     return [
-      allDone ? el("p", { class: "ark-won" }, "Ihr habt ARK durchgespielt. Glückwunsch!") : null,
-      stepper(),
       milestoneHead(),
       el("div", { class: "ark-plan" },
         el("section", { class: "card ark-mine" },
@@ -431,14 +672,17 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
             avatar(state.players.find((x) => x.id === me)),
             el("h3", { class: "ark-col-title" }, `Deine Aufgaben als ${role.name}`),
             el("span", { class: "ark-count" }, `${p.done} von ${p.total} erledigt`)),
-          bar(p, me),
+          bar(p, `mine-${m.id}-${role.id}`, me),
+          el("dl", { class: "ark-focus" },
+            el("dt", {}, "Dein Plan"), el("dd", {}, focus.text),
+            el("dt", {}, "Jetzt lernen"), el("dd", {}, `${focus.learn}.`)),
           list(tasks.filter((task) => !task.shared)),
           el("h4", { class: "ark-sub" }, "Das macht jeder für sich"),
           list(tasks.filter((task) => task.shared)),
           el("div", { class: "ark-mine-foot" },
             el("p", { class: "muted" }, `Punkte beim Levelaufstieg: ${role.stats}.`),
             el("button", { type: "button", class: "ark-small", data: { focus: "change-role" }, onclick: () => { pickingRole = true; render(); } }, "Rolle wechseln"))),
-        el("div", { class: "ark-side" }, teamBars(), finaleCard())),
+        el("div", { class: "ark-side" }, finaleCard(), feed())),
     ];
   }
 
@@ -446,19 +690,18 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
     const m = MILESTONES[viewed()];
     const free = ROLES.some((r) => !holderOf(r));
     return [
-      stepper(),
       milestoneHead(),
       free ? el("p", { class: "muted" }, "Aufgaben von Rollen, die noch frei sind, kann jeder abhaken.") : null,
       el("div", { class: "ark-grid" }, ...ROLES.map((role) => {
         const holder = holderOf(role);
-        const p = progress(m, role);
+        const p = roleProgress(m, role.id, state);
         const canCheck = Boolean(me) && (!holder || holder.id === me) && !state.milestones[m.id];
         return el("section", { class: "card ark-col" },
           el("div", { class: "ark-col-head" },
             holder ? avatar(holder) : el("span", { class: "ark-avatar is-empty", "aria-hidden": "true" }, "?"),
             el("h3", { class: "ark-col-title" }, role.name, el("span", { class: "ark-task-from muted" }, holder ? holder.name : "noch frei")),
             el("span", { class: "ark-count" }, `${p.done} von ${p.total}`)),
-          bar(p, holder?.id),
+          bar(p, `team-${m.id}-${role.id}`, holder?.id),
           el("ul", { class: "ark-list" }, ...roleTasks(m, role.id).map((task) => planItem(task, canCheck, !holder))));
       })),
       finaleCard(),
@@ -495,11 +738,14 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
     // Beim Neuzeichnen bleibt der Tastaturfokus auf demselben Element
     const focus = document.activeElement?.dataset?.focus;
 
+    renderHero();
     renderPlayers();
+    renderHelp();
     renderTabs();
     renderForm();
     $("tab-plan").replaceChildren(...(tab === "plan" ? planTab() : []).filter(Boolean));
     $("tab-team").replaceChildren(...(tab === "team" ? teamTab() : []).filter(Boolean));
+    $("tab-quests").replaceChildren(...(tab === "quests" ? questsTab() : []));
     renderBoard();
 
     if (focus) document.querySelector(`#ark [data-focus="${CSS.escape(focus)}"]`)?.focus({ preventScroll: true });
@@ -523,6 +769,7 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
   }
 
   // ---------- Start ----------
+  drawTrail();
   $("arkTabs").addEventListener("click", (e) => {
     const next = e.target.closest("[data-tab]")?.dataset.tab;
     if (!next) return;
@@ -546,7 +793,17 @@ import { MILESTONES, ROLES, currentIndex, openCount, roleTasks } from "./ark-pla
     });
   });
 
+  // Auf schmalen Bildschirmen die Karte dorthin schieben, wo ihr gerade seid
+  let centered = false;
+  function centerMap() {
+    if (centered || !state) return;
+    centered = true;
+    const wrap = $("arkMapWrap");
+    const [x] = NODES[Math.min(current(), NODES.length - 1)];
+    wrap.scrollLeft = (x / 920) * wrap.scrollWidth - wrap.clientWidth / 2;
+  }
+
   setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
-  refresh();
+  refresh().then(centerMap);
 })();

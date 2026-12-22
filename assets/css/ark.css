@@ -12,7 +12,6 @@
 .ark [data-player="malte"]{ background: var(--p-malte); }
 .ark [data-player="denni"]{ background: var(--p-denni); }
 
-.ark-head p{ margin-bottom: 20px; }
 .ark-label{
   display: block;
   margin: 0 0 8px;
@@ -35,10 +34,9 @@
   font-weight: 700;
 }
 
-.ark-players, .ark-chips{ display: flex; flex-wrap: wrap; gap: 8px; }
-.ark-players{ min-height: 46px; }
+.ark-chips{ display: flex; flex-wrap: wrap; gap: 8px; }
 
-.ark-player, .ark-chip, .ark-small{
+.ark-chip, .ark-small{
   border: 1px solid var(--border-strong);
   background: var(--card);
   color: var(--text);
@@ -46,17 +44,9 @@
   cursor: pointer;
   transition: background-color .15s ease, border-color .15s ease;
 }
-.ark-player:hover, .ark-chip:hover, .ark-small:hover{ background: var(--soft); }
-.ark-player{
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 16px 6px 6px;
-  border-radius: 999px;
-  font-weight: 650;
-}
+.ark-chip:hover, .ark-small:hover{ background: var(--soft); }
 .ark-chip{ min-height: 38px; padding: 6px 14px; border-radius: 999px; font-size: 14px; text-align: left; }
-.ark-player[aria-pressed="true"], .ark-chip[aria-pressed="true"]{
+.ark-chip[aria-pressed="true"]{
   border-color: var(--accent);
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 1px var(--accent);
@@ -158,39 +148,6 @@ select.ark-small{ background: var(--bg); }
 .ark-avatar.is-empty{ border: 1px dashed var(--border-strong); color: var(--muted); }
 
 /* ---------- Meilensteine ---------- */
-.ark-steps{ display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0 0 24px; padding: 0; list-style: none; }
-.ark-steps li{ margin: 0; min-width: 0; }
-.ark-step{
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 8px 2px;
-  border: 0;
-  border-radius: 12px;
-  background: none;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.25;
-  cursor: pointer;
-}
-.ark-step:hover, .ark-step[aria-pressed="true"]{ background: var(--soft); color: var(--text); }
-.ark-step-no{
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border: 2px solid var(--border-strong);
-  border-radius: 50%;
-  font-size: 14px;
-  font-weight: 700;
-}
-.ark-step.is-now .ark-step-no{ border-color: var(--accent); color: var(--accent); }
-.ark-step.is-done .ark-step-no{ border-color: var(--p-timo); background: var(--p-timo); color: #fff; }
-.ark-step.is-now{ color: var(--text); font-weight: 650; }
-
 .ark-mhead{ margin-bottom: 18px; }
 .ark-mhead h2{ margin: 0 0 6px; font-size: clamp(24px, 3vw, 32px); }
 .ark-mhead p{ margin: 0; }
@@ -209,11 +166,6 @@ select.ark-small{ background: var(--bg); }
 .ark-mark{ flex: none; width: 18px; color: var(--p-timo); font-weight: 800; }
 :root[data-theme="dark"] .ark-mark{ color: #4ade9d; }
 
-.ark-teambars h3{ margin: 0; }
-.ark-teambars ul{ margin: 0; padding: 0; list-style: none; }
-.ark-teambars li{ display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: 10px; margin: 12px 0 0; }
-.ark-teamline{ display: flex; justify-content: space-between; gap: 8px; font-size: 15px; line-height: 1.3; }
-.ark-teambars .ark-bar{ margin-top: 5px; }
 .ark-bar span:not([data-player]){ background: var(--muted); }
 
 .ark-finale{ padding: 18px; border: 2px solid var(--border-strong); border-radius: var(--radius); background: var(--card); }
@@ -229,8 +181,6 @@ select.ark-small{ background: var(--bg); }
 #tab-team .ark-finale{ margin-top: 14px; }
 @media (min-width: 760px){ #tab-team .ark-finale-cols{ display: grid; grid-template-columns: 1fr 2fr; gap: 24px; } }
 #tab-team .ark-mhead + p{ margin-top: -6px; }
-.ark-won{ margin: 0 0 18px; font-size: 20px; font-weight: 700; }
-
 /* ---------- Spickzettel ---------- */
 .ark-help{ display: grid; gap: 14px; }
 .ark-help section{ min-width: 0; }
@@ -246,7 +196,190 @@ select.ark-small{ background: var(--bg); }
 @media (min-width: 620px){ .ark-levels{ grid-template-columns: 190px 1fr; } }
 
 @media (max-width: 620px){
-  .ark-step-name{ display: none; }
   .ark-tabs{ gap: 0 16px; }
   .ark-tabs button{ font-size: 15px; }
+}
+
+/* ---------- Kopf mit Inselkarte ----------
+   In beiden Themes dunkel, wie das Event-Plakat der LAN-Party. */
+.ark-hero{
+  --p-mirco: #ff9a5c;
+  --p-lucas: #74b0ff;
+  --p-timo: #4fdca0;
+  --p-malte: #c99bff;
+  --p-denni: #ff86bd;
+  --text: #eef7f2;
+  --muted: #a9c4b8;
+  --trail: #ffc857;
+  overflow: hidden;
+  border-radius: 24px;
+  background: #0b1c19;
+  color: var(--text);
+  box-shadow: var(--shadow-lg);
+}
+.ark-hero-head{ display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 8px 24px; padding: 24px 24px 14px; }
+.ark-hero h1{ margin: 0 0 4px; font-size: clamp(30px, 4.4vw, 44px); }
+.ark-hero-head p{ margin: 0; color: var(--muted); }
+.ark-total strong{ color: var(--trail); font-size: clamp(34px, 5vw, 52px); font-weight: 850; line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.ark-totalbar{ display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; min-height: 8px; margin: 0 24px 16px; }
+.ark-totalbar > span{ height: 8px; border-radius: 4px; background: rgba(255, 255, 255, .12); overflow: hidden; }
+.ark-totalbar > span > span{ display: block; height: 100%; background: var(--trail); transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+
+.ark-mapwrap{ overflow-x: auto; scrollbar-width: none; }
+.ark-mapwrap::-webkit-scrollbar{ display: none; }
+.ark-map{ position: relative; min-width: 720px; }
+.ark-map svg{ display: block; width: 100%; height: auto; }
+.ark-trail-base{ stroke: rgba(255, 255, 255, .34); stroke-width: 3; stroke-dasharray: .012 .03; }
+.ark-trail-done{ stroke: var(--trail); stroke-width: 5; transition: stroke-dasharray 1.1s cubic-bezier(.2, .8, .2, 1); }
+
+.ark-node{
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 3px;
+  width: 108px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.2;
+  cursor: pointer;
+  transform: translate(-50%, -17px);
+}
+.ark-node-no{
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid rgba(255, 255, 255, .55);
+  border-radius: 50%;
+  background: #0b1c19;
+  font-size: 15px;
+  font-weight: 750;
+  transition: transform .15s ease;
+}
+.ark-node:hover .ark-node-no{ transform: scale(1.12); }
+.ark-node-name{ padding: 2px 7px; border-radius: 6px; background: rgba(8, 23, 20, .72); }
+.ark-node.is-done .ark-node-no{ border-color: var(--trail); background: var(--trail); color: #33240a; }
+.ark-node.is-now .ark-node-no{ border-color: var(--trail); color: var(--trail); box-shadow: 0 0 0 5px rgba(255, 200, 87, .22); }
+.ark-node[aria-pressed="true"] .ark-node-name{ background: #eef7f2; color: #0b1c19; font-weight: 700; }
+
+#arkPins{ position: absolute; inset: 0; pointer-events: none; }
+.ark-pin{
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #0b1c19;
+  border-radius: 50%;
+  color: #0b1c19;
+  font-size: 11px;
+  font-weight: 800;
+  transform: translate(-50%, calc(-100% - var(--stem)));
+}
+
+.ark-who{ display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 16px; margin: 0; padding: 14px 24px 10px; font-size: 15px; font-weight: 650; }
+.ark-link{ padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 400; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ark-link:hover{ color: var(--text); }
+.ark-players{ display: grid; gap: 1px; min-height: 128px; border-top: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .1); }
+.ark-player{
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  min-width: 0;
+  padding: 12px 24px;
+  border: 0;
+  background: #0b1c19;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.ark-player{ cursor: pointer; }
+button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
+.ark-player:focus-visible{ outline-offset: -4px; }
+.ark .ark-ring{
+  --share: 0;
+  display: grid;
+  place-items: center;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: conic-gradient(var(--ring) calc(var(--share) * 360deg), rgba(255, 255, 255, .14) 0);
+  transition: --share .9s cubic-bezier(.2, .8, .2, 1);
+}
+@property --share{ syntax: "<number>"; inherits: true; initial-value: 0; }
+.ark-ring[data-player="mirco"]{ --ring: var(--p-mirco); }
+.ark-ring[data-player="lucas"]{ --ring: var(--p-lucas); }
+.ark-ring[data-player="timo"]{ --ring: var(--p-timo); }
+.ark-ring[data-player="malte"]{ --ring: var(--p-malte); }
+.ark-ring[data-player="denni"]{ --ring: var(--p-denni); }
+.ark-ring > span{ display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #0b1c19; color: var(--ring); font-size: 16px; font-weight: 800; }
+.ark-player-text, .ark-player-stats{ display: grid; min-width: 0; line-height: 1.3; }
+.ark-player-name{ font-weight: 750; }
+.ark-you{ margin-left: 6px; padding: 0 6px; border-radius: 5px; background: var(--trail); color: #33240a; font-size: 12px; }
+.ark-player-role, .ark-player-stats span + span{ color: var(--muted); font-size: 14px; }
+.ark-player-stats{ justify-items: end; font-variant-numeric: tabular-nums; }
+.ark-player-stats span:first-child{ font-weight: 700; }
+.ark-player-note{ grid-column: 2 / -1; color: var(--muted); font-size: 13px; }
+.ark-player-note:empty{ display: none; }
+.ark-player-note.is-asking{ color: var(--trail); font-weight: 700; }
+@media (min-width: 860px){
+  .ark-players{ grid-template-columns: repeat(5, 1fr); }
+  .ark-player{ grid-template-columns: auto 1fr; align-content: start; padding: 16px 14px 14px; }
+  .ark-player:first-child{ padding-left: 24px; }
+  .ark-player-stats{ grid-column: 1 / -1; justify-items: start; margin-top: 8px; font-size: 15px; }
+  .ark-player-note{ grid-column: 1 / -1; }
+}
+
+.ark-bar span{ transition: width .9s cubic-bezier(.2, .8, .2, 1); }
+.ark-mine .ark-bar{ height: 10px; }
+
+/* ---------- Dein Plan ---------- */
+.ark-focus{ display: grid; gap: 2px 14px; margin: 14px 0 6px; padding: 12px 14px; border-radius: 12px; background: var(--soft); font-size: 15px; line-height: 1.5; }
+.ark-focus dt{ font-weight: 700; }
+.ark-focus dd{ margin: 0; }
+@media (min-width: 520px){ .ark-focus{ grid-template-columns: 104px 1fr; gap: 6px 14px; } }
+.ark-mine .ark-task{ flex-wrap: nowrap; align-items: flex-start; }
+.ark-ask{ flex: none; margin-top: 2px; color: var(--muted); }
+.ark-ask[aria-pressed="true"]{ border-color: #c27803; background: #c27803; color: #fff; font-weight: 650; }
+
+/* ---------- Hilferufe ---------- */
+#arkHelp{ display: grid; gap: 10px; margin-top: 14px; }
+#arkHelp:empty{ display: none; }
+.ark-helpcard{ display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 16px; border: 1px solid var(--border-strong); border-radius: var(--radius); background: var(--card); }
+.ark-helpcard.is-forme{ border: 2px solid #c27803; background: rgba(224, 146, 20, .14); }
+.ark-helparrow{ color: var(--muted); font-weight: 700; }
+.ark-helptext{ display: grid; flex: 1 1 260px; min-width: 0; line-height: 1.4; font-size: 15px; }
+.ark-helptext strong{ font-size: 16px; }
+
+/* ---------- Nebenquests ---------- */
+.ark-qhead{ display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 26px 0 10px; }
+.ark-qhead h3, .ark-qhead p{ margin: 0; }
+.ark-qhead h3{ font-size: 20px; }
+.ark-quests{ display: grid; gap: 10px; }
+@media (min-width: 620px){ .ark-quests{ grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px){ .ark-quests{ grid-template-columns: repeat(3, 1fr); } }
+.ark-quest{ display: flex; gap: 12px; padding: 14px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--card); line-height: 1.4; cursor: pointer; transition: border-color .15s ease, background-color .15s ease; }
+.ark-quest:hover{ border-color: var(--accent); }
+.ark-quest input{ flex: none; width: 22px; height: 22px; margin: 0; accent-color: #c27803; }
+.ark-quest .ark-task-title{ font-weight: 650; }
+.ark-quest.is-done{ border-color: #c27803; background: rgba(224, 146, 20, .12); }
+
+/* ---------- Zuletzt geschafft, Meldungen ---------- */
+.ark-feed h3{ margin: 0; }
+.ark-feed ul{ margin: 0; padding: 0; list-style: none; }
+.ark-feed li{ display: flex; align-items: center; gap: 10px; margin: 12px 0 0; font-size: 15px; line-height: 1.35; }
+.ark-feed p{ margin: 8px 0 0; font-size: 15px; }
+.ark-toasts{ position: fixed; right: 20px; bottom: 20px; z-index: 60; display: grid; justify-items: end; gap: 8px; max-width: min(420px, calc(100vw - 40px)); pointer-events: none; }
+.ark-toast{ margin: 0; padding: 12px 16px; border-radius: 12px; background: #0b1c19; color: #eef7f2; box-shadow: var(--shadow-lg); font-size: 15px; line-height: 1.4; animation: pop-in .25s ease-out; }
+.ark-toast.is-big{ background: #ffc857; color: #33240a; font-size: 18px; font-weight: 700; }
+
+@media (max-width: 620px){
+  .ark-hero-head{ padding: 20px 18px 12px; }
+  .ark-totalbar{ margin: 0 18px 14px; }
+  .ark-who, .ark-player{ padding-left: 18px; padding-right: 18px; }
 }
