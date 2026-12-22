@@ -758,8 +758,9 @@ a.segment:hover{ text-decoration: none; }
 }
 .skip-link:focus{ left: 20px; }
 
+/* Auf der ARK-Seite kann man die Systemeinstellung mit einem Knopf übergehen (data-motion) */
 @media (prefers-reduced-motion: reduce){
-  *, *::before, *::after{
+  html:not([data-motion="an"]), html:not([data-motion="an"]) *, html:not([data-motion="an"]) *::before, html:not([data-motion="an"]) *::after{
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;

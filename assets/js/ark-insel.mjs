@@ -1,5 +1,6 @@
 // Die lebendige Insel im Kopf des ARK-Plans: Himmel nach Uhrzeit, Meer, Vulkan, Flugsaurier, Glühwürmchen.
 // Zwei Zeichenflächen liegen vor und hinter der festen Karte aus ark.njk, alles in deren Maßen (920 x 270).
+import { moving } from "./ark-bewegung.mjs";
 import { flyer } from "./ark-feier.mjs";
 
 const W = 920;
@@ -50,7 +51,6 @@ const BIRDS = [
 // minute(): Uhrzeit in Minuten seit Mitternacht. active(): false hält alles an.
 // onFrame(dt) läuft bei jedem Bild mit, zum Beispiel für die laufenden Figuren.
 export function createIsland({ map, back, front, minute, active, onFrame }) {
-  const still = matchMedia("(prefers-reduced-motion: reduce)");
   const behind = back.getContext("2d");
   const ahead = front.getContext("2d");
   const smoke = [];
@@ -233,7 +233,7 @@ export function createIsland({ map, back, front, minute, active, onFrame }) {
 
   function frame(at) {
     requestAnimationFrame(frame);
-    if (still.matches || !visible || !active() || at - last < FRAME_MS - 2) return;
+    if (!moving() || !visible || !active() || at - last < FRAME_MS - 2) return;
     const dt = Math.min((at - last) / 1000, 0.1);
     last = at;
     time += dt;
@@ -244,7 +244,7 @@ export function createIsland({ map, back, front, minute, active, onFrame }) {
   new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; }).observe(map);
   new ResizeObserver(resize).observe(map);
   // Ohne Bewegung bleibt das Bild stehen, nur der Himmel geht mit der Zeit
-  setInterval(() => { if (still.matches && active()) draw(0); }, 60000);
+  setInterval(() => { if (!moving() && active()) draw(0); }, 60000);
   requestAnimationFrame(frame);
-  return { redraw: () => draw(0), still: () => still.matches };
+  return { redraw: () => draw(0), still: () => !moving() };
 }

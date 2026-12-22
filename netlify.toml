@@ -2,6 +2,7 @@
   command = "npm run build"
   publish = "_site"
   functions = "netlify/functions"
+  ignore = "./ignore.sh"
 
 # Privater Bereich: nicht indexieren, nicht cachen
 [[headers]]

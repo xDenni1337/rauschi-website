@@ -655,9 +655,12 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
 .ark-beamer .ark-uhr .ark-link, .ark-beamer .ark-uhr-form{ display: none; }
 .ark-beamer .ark-uhr{ font-size: clamp(15px, 2vh, 22px); }
 
+[data-motion="aus"] *, [data-motion="aus"] *::before, [data-motion="aus"] *::after{ animation: none !important; transition: none !important; }
+
 /* ---------- Abhaken ---------- */
 .ark-funken{ position: fixed; z-index: 65; pointer-events: none; }
 .ark-funken i{ position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 2px; }
+.ark-funken b{ position: absolute; width: 130px; height: 130px; margin: -65px; border: 6px solid #f5a300; border-radius: 50%; }
 .ark-bar span.is-growing{ animation: ark-leuchten 1.3s ease-out; }
 .ark-zen .ark-bar span.is-growing{ animation: none; }
 @keyframes ark-leuchten{ 0%, 60%{ filter: brightness(1.7) saturate(1.2); } }
