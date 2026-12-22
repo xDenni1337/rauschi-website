@@ -1,0 +1,43 @@
+---
+layout: layout.njk
+translationKey: ark
+title: ARK-Aufgaben
+description: Aufgabenliste für unsere ARK-Runde.
+permalink: /ark/
+noindex: true
+extraCss: /assets/css/ark.css
+extraJs: /assets/js/ark.js
+---
+
+<div class="ark" id="ark">
+  <header class="ark-head">
+    <h1>ARK-Aufgaben</h1>
+    <p class="muted">Wer macht was auf Dino LAN? Alle sehen denselben Stand.</p>
+  </header>
+
+  <section class="ark-who" aria-labelledby="arkWhoTitle">
+    <h2 class="ark-label" id="arkWhoTitle">Wer bist du?</h2>
+    <div class="ark-players" id="arkPlayers" role="group" aria-labelledby="arkWhoTitle"></div>
+  </section>
+
+  <p class="ark-status" id="arkStatus" role="status">Aufgaben werden geladen …</p>
+
+  <form class="card ark-form" id="arkForm" hidden>
+    <label class="ark-label" for="arkTitle">Neue Aufgabe</label>
+    <div class="ark-form-row">
+      <input class="input" id="arkTitle" maxlength="140" autocomplete="off" required placeholder="z. B. Metall für die Schmiede farmen" />
+      <button class="btn btn-primary" type="submit">Hinzufügen</button>
+    </div>
+    <fieldset class="ark-assign">
+      <legend class="ark-label">Für wen? <span class="muted">Mehrere möglich. Ohne Auswahl landet sie bei „Noch offen“.</span></legend>
+      <div class="ark-chips" id="arkAssign"></div>
+    </fieldset>
+    <details class="ark-ideas">
+      <summary>Ideen für den Anfang</summary>
+      <div class="ark-chips" id="arkIdeas"></div>
+    </details>
+  </form>
+
+  <div id="arkBoard"></div>
+  <noscript><p>Für die Aufgabenliste muss JavaScript eingeschaltet sein.</p></noscript>
+</div>

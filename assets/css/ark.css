@@ -1,0 +1,123 @@
+/* ARK-Aufgaben (/ark/) */
+.ark{
+  --p-mirco: #b4470f;
+  --p-lucas: #1d5fd1;
+  --p-timo: #13795b;
+  --p-malte: #8a3fc0;
+  --p-denni: #b3266b;
+}
+.ark [data-player="mirco"]{ background: var(--p-mirco); }
+.ark [data-player="lucas"]{ background: var(--p-lucas); }
+.ark [data-player="timo"]{ background: var(--p-timo); }
+.ark [data-player="malte"]{ background: var(--p-malte); }
+.ark [data-player="denni"]{ background: var(--p-denni); }
+
+.ark-head p{ margin-bottom: 20px; }
+.ark-label{
+  display: block;
+  margin: 0 0 8px;
+  padding: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.ark-label .muted{ font-weight: 400; font-size: 14px; }
+
+.ark-avatar{
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.ark-players, .ark-chips{ display: flex; flex-wrap: wrap; gap: 8px; }
+.ark-players{ min-height: 46px; }
+
+.ark-player, .ark-chip, .ark-small{
+  border: 1px solid var(--border-strong);
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color .15s ease, border-color .15s ease;
+}
+.ark-player:hover, .ark-chip:hover, .ark-small:hover{ background: var(--soft); }
+.ark-player{
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 16px 6px 6px;
+  border-radius: 999px;
+  font-weight: 650;
+}
+.ark-chip{ min-height: 38px; padding: 6px 14px; border-radius: 999px; font-size: 14px; text-align: left; }
+.ark-player[aria-pressed="true"], .ark-chip[aria-pressed="true"]{
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.ark-status{ margin: 16px 0 0; color: var(--muted); }
+.ark-status.is-error{ color: #b42318; font-weight: 600; }
+:root[data-theme="dark"] .ark-status.is-error{ color: #fda29b; }
+
+.ark-form{ margin-top: 20px; }
+.ark-form[hidden]{ display: none; }
+.ark-form-row{ display: flex; gap: 10px; }
+.ark-form-row .input{ flex: 1; min-width: 0; font-size: 16px; }
+.ark-assign{ margin: 16px 0 0; padding: 0; border: 0; min-width: 0; }
+.ark-ideas{ margin-top: 14px; }
+.ark-ideas summary, .ark-done summary{ width: fit-content; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--muted); }
+.ark-ideas .ark-chips{ margin-top: 10px; }
+
+.ark-top, .ark-grid{ display: grid; gap: 14px; align-items: start; }
+.ark-top{ margin-top: 20px; }
+.ark-top:not(:has(.is-main)){ margin-bottom: 14px; }
+.ark-others{ margin: 32px 0 12px; }
+@media (min-width: 760px){
+  .ark-top:has(.is-main){ grid-template-columns: 3fr 2fr; }
+  .ark-grid{ grid-template-columns: 1fr 1fr; }
+}
+
+.ark-col{ min-width: 0; }
+.ark-col-head{ display: flex; align-items: center; gap: 10px; min-height: 32px; }
+.ark-col-title{ flex: 1; margin: 0; font-size: 18px; }
+.ark-count{ color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ark-bar{ height: 6px; margin-top: 12px; border-radius: 999px; background: var(--soft); overflow: hidden; }
+.ark-bar span{ display: block; height: 100%; border-radius: inherit; }
+.ark-empty{ margin: 12px 0 0; font-size: 15px; }
+
+.ark-list{ margin: 8px 0 0; padding: 0; list-style: none; }
+.ark-task{
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 10px;
+  margin: 0;
+  padding: 8px 0;
+}
+.ark-task + .ark-task{ border-top: 1px solid var(--border); }
+.ark-task-main{ display: flex; flex: 1 1 180px; align-items: flex-start; gap: 12px; min-width: 0; padding: 4px 0; line-height: 1.4; }
+label.ark-task-main{ cursor: pointer; }
+.ark-task-main > span{ min-width: 0; overflow-wrap: anywhere; }
+.ark-task-main input{ flex: none; width: 22px; height: 22px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.ark-task-from{ display: block; font-size: 13px; }
+.ark-task.is-done .ark-task-title{ color: var(--muted); text-decoration: line-through; }
+
+.ark-task-actions{ display: flex; align-items: center; gap: 6px; }
+.ark-small{ min-height: 36px; padding: 4px 10px; border-radius: 10px; font-size: 14px; }
+select.ark-small{ background: var(--bg); }
+.ark-take{ border-color: var(--accent); color: var(--accent); font-weight: 650; }
+.ark-delete{ min-width: 36px; border-color: transparent; background: transparent; color: var(--muted); }
+.ark-delete.is-asking{ border-color: #b42318; background: #b42318; color: #fff; font-weight: 650; }
+.ark-done{ margin-top: 12px; }
+
+@media (max-width: 480px){
+  .ark-form-row{ flex-direction: column; }
+}

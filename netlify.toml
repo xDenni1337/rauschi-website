@@ -16,6 +16,12 @@
     X-Robots-Tag = "noindex, nofollow"
     Cache-Control = "no-store"
 
+# ARK-Aufgaben: nur über den Link erreichbar, nicht indexieren
+[[headers]]
+  for = "/ark/*"
+  [headers.values]
+    X-Robots-Tag = "noindex, nofollow"
+
 # LAN Party 2025 ist ins Archiv gewandert: alte Links weiterleiten
 [[redirects]]
   from = "/projekte/lan-party-2025/"
