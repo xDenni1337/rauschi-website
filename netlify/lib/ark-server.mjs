@@ -2,7 +2,7 @@
 // Braucht die Netlify-Variablen ARK_RCON_HOST, ARK_RCON_PORT und ARK_RCON_PASSWORD (Admin-Passwort).
 // Gefragt wird nur, solange jemand die Seite offen hat, und höchstens alle CHECK_MS.
 import { createHash } from "node:crypto";
-import { isMember, load, save, update } from "./ark-store.mjs";
+import { HttpError, isMember, load, save, update } from "./ark-store.mjs";
 import { rcon } from "./rcon.mjs";
 
 const CHECK_MS = 9000;
@@ -152,17 +152,42 @@ export async function checkServer() {
 
 // Der Admin ordnet einem Namen aus dem Spiel einen Spieler zu
 export async function assignName(key, player) {
+  await applyNames((names) => ({ ...names, [key]: { ...names[key], player } }));
+}
+
+// Alle Spielnamen eines Mitglieds auf einmal festlegen, auch solche, die noch nie auf dem Server waren.
+// Namen mit Komma passen nicht in das Feld, die bleiben unberührt.
+export async function setAliases(player, aliases) {
+  const wanted = new Map(aliases.map((name) => [name.toLowerCase(), name]));
+  await applyNames((names) => {
+    const next = {};
+    for (const [key, n] of Object.entries(names)) {
+      if (wanted.has(key) || n.player !== player || n.name.includes(",")) next[key] = n;
+      else if (!n.typed) next[key] = { ...n, player: null }; // war schon auf dem Server, wird wieder offen
+    }
+    for (const [key, name] of wanted) next[key] = Object.hasOwn(next, key) ? { ...next[key], player } : { name, player, typed: true };
+    if (Object.keys(next).length > MAX_NAMES) throw new HttpError(409, `Mehr als ${MAX_NAMES} Spielnamen gehen nicht.`);
+    return next;
+  });
+}
+
+// Neue Zuordnung speichern und überall nachziehen, wo der Name schon vorkommt
+async function applyNames(change) {
   let waiting = [];
-  const next = await update((data) => {
-    waiting = data.pending.filter((e) => e.name.toLowerCase() === key).map((e) => ({ ...e, player }));
+  await update((data) => {
+    const names = change(data.names);
+    const who = (name) => names[name.toLowerCase()]?.player ?? null;
+    const assign = (x) => (x.name ? { ...x, player: who(x.name) } : x);
+    waiting = data.pending.map(assign).filter((e) => e.player);
     return {
-      names: { ...data.names, [key]: { ...data.names[key], player } },
-      online: data.online.map((x) => (x.name.toLowerCase() === key ? { ...x, player } : x)),
-      pending: player ? data.pending.filter((e) => e.name.toLowerCase() !== key) : data.pending,
+      names,
+      online: data.online.map(assign),
+      news: data.news.map(assign),
+      pending: data.pending.filter((e) => !who(e.name)),
     };
   }, "server");
-  if (player && player !== "none" && waiting.length) await update(record(waiting));
-  return next;
+  const known = waiting.filter((e) => e.player !== "none");
+  if (known.length) await update(record(known));
 }
 
 // Nach einer Änderung an den Mitgliedern: Namen von Gelöschten freigeben, offene neu zuordnen
