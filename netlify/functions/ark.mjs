@@ -18,6 +18,7 @@
 //                                    ask (anfordern), join (ich helfe), leave (doch nicht), close (erledigt)
 // Drumherum (Inhalte in assets/js/ark-extras.mjs):
 //   PUT    /api/ark?gear=...      -> { by, have } Menge im Boss-Check oder { by, who } wer sich kümmert
+//   PUT    /api/ark?clock         -> { by, minute } Uhrzeit im Spiel stellen, Minuten seit Mitternacht
 //   POST   /api/ark?timer         -> { by, kind, title, minutes }, DELETE ?timer=id -> { by }
 //   POST   /api/ark?dino          -> { by, name, species, level, owner }, PATCH und DELETE mit ?dino=id
 //   POST   /api/ark?death         -> { by, cause }, DELETE ?death=id -> { by } eigenen Tod zurücknehmen,
@@ -26,7 +27,7 @@
 // Rollen zuteilen und Spieler herausnehmen: netlify/functions/ark-admin.mjs
 import { randomUUID } from "node:crypto";
 import { enter, mayEnter } from "../lib/ark-access.mjs";
-import { checkServer, publicServer } from "../lib/ark-server.mjs";
+import { checkServer, publicServer, setClock } from "../lib/ark-server.mjs";
 import { HttpError, failure, isMember, load, update } from "../lib/ark-store.mjs";
 import { json } from "../lib/auth.mjs";
 import { MILESTONES, QUESTS, ROLES, currentIndex, lookup, openCount } from "../../assets/js/ark-plan.mjs";
@@ -323,6 +324,11 @@ export default async (req) => {
       if (params.has("milestone")) return respond(200, await setMilestone(params.get("milestone"), body));
       if (params.has("quest")) return respond(200, await setQuest(params.get("quest"), body));
       if (params.has("help")) return respond(200, await setHelp(params.get("help"), body));
+      if (params.has("clock")) {
+        const minute = wholeNumber(body.minute, 0, 1439, "Bitte eine Uhrzeit eingeben.");
+        const plan = await updateFor(body.by, () => ({})); // prüft, ob die Person dabei ist
+        return respond(200, { ...plan, server: publicServer(await setClock(minute)) });
+      }
       if (params.has("gear")) return respond(200, await setGear(params.get("gear"), body));
       throw new HttpError(400, "Keine Änderung angegeben.");
     }

@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { HttpError, isMember, load, save, update } from "./ark-store.mjs";
 import { rcon } from "./rcon.mjs";
+import { queryRules } from "./steam-query.mjs";
 
 const CHECK_MS = 9000;
 const RETRY_MS = 60000; // nach einem Fehler seltener fragen
@@ -23,6 +24,16 @@ export function serverConfig() {
 }
 
 export const askServer = (config, commands = ["ListPlayers", "GetGameLog"]) => rcon(config, commands);
+
+// Tag im Spiel oder null. Bei GPORTAL hat die Steam-Abfrage dieselbe Portnummer wie RCON, nur über UDP
+async function askDay({ host, port }) {
+  try {
+    const day = Number((await queryRules({ host, port })).DayTime_s);
+    return Number.isInteger(day) && day > 0 ? day : null;
+  } catch {
+    return null;
+  }
+}
 
 // ---------- Antworten lesen ----------
 
@@ -95,7 +106,15 @@ function record(events) {
   };
 }
 
-export function digest(data, plan, [playersText, logText], now = Date.now()) {
+// Springt der Tag zwischen zwei kurz aufeinanderfolgenden Abfragen weiter, war dazwischen Mitternacht
+const MAX_DAY_GAP_MS = 45000;
+function dayChanges(data, day, now) {
+  if (day === null) return {};
+  const midnight = data.day !== null && day === data.day + 1 && now - data.dayAt < MAX_DAY_GAP_MS;
+  return { day, dayAt: now, ...(midnight ? { clock: { at: Math.round((now + data.dayAt) / 2), minute: 0 } } : {}) };
+}
+
+export function digest(data, plan, [playersText, logText], day = null, now = Date.now()) {
   const names = { ...data.names };
   const who = (name) => {
     const key = name.toLowerCase();
@@ -129,7 +148,7 @@ export function digest(data, plan, [playersText, logText], now = Date.now()) {
   return {
     known,
     changes: {
-      status: "ok", okAt: now, names, online,
+      status: "ok", okAt: now, names, online, ...dayChanges(data, day, now),
       logReady: data.logReady || lines.length > 0,
       seen: [...data.seen, ...events.map((e) => e.id)].slice(-MAX_SEEN),
       pending: [...data.pending, ...unknown].slice(-MAX_PENDING),
@@ -149,8 +168,9 @@ export async function checkServer() {
   if (!(await save(current, { checkedAt: Date.now() }, "server"))) return;
 
   let replies;
+  let day;
   try {
-    replies = await askServer(config);
+    [replies, day] = await Promise.all([askServer(config), askDay(config)]);
   } catch (err) {
     await update(() => ({ status: err.code ?? "closed", online: [] }), "server");
     return;
@@ -159,8 +179,11 @@ export async function checkServer() {
   const plan = (await load()).data;
   const { known } = digest((await load("server")).data, plan, replies);
   if (known.length) await update(record(known));
-  await update((data) => digest(data, plan, replies).changes, "server");
+  await update((data) => digest(data, plan, replies, day).changes, "server");
 }
+
+// Jemand hat im Spiel auf die Uhr geschaut
+export const setClock = (minute) => update(() => ({ clock: { at: Date.now(), minute } }), "server");
 
 // Der Admin ordnet einem Namen aus dem Spiel einen Spieler zu
 export async function assignName(key, player) {
@@ -216,6 +239,6 @@ export async function matchNames(members) {
 // Das dürfen alle sehen. Adresse und Passwort sind nirgends dabei.
 export function publicServer(data) {
   if (!serverConfig()) return null;
-  const { rev, okAt, status, logReady, online, news } = data;
-  return { rev, okAt, status, logReady, online, news };
+  const { rev, okAt, status, logReady, online, news, day, clock } = data;
+  return { rev, okAt, status, logReady, online, news, day, clock };
 }

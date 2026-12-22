@@ -48,10 +48,12 @@ const EMPTY_PLAN = {
 // names:     Name im Spiel (klein geschrieben) -> { name, player, typed }, player null = noch unbekannt, "none" = ignorieren,
 //            typed = vom Admin als Alias eingetragen
 // lines:     letzte Protokollzeilen [{ at, text, known }], nur für die Admin-Ansicht
+// day, dayAt: Tag im Spiel und wann er abgefragt wurde, clock: siehe assets/js/ark-uhr.mjs
 // seen:      schon verarbeitete Protokollzeilen, pending: Tode und Zähmungen von noch unbekannten Namen
 const EMPTY_SERVER = {
   rev: 0, checkedAt: 0, okAt: 0, status: "neu", logReady: false,
   online: [], names: {}, news: [], seen: [], pending: [], lines: [],
+  day: null, dayAt: 0, clock: null,
 };
 
 // siehe ark-access.mjs. code null = offen für alle, fails = falsche Versuche seit failsFrom (ms)
