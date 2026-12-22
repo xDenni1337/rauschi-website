@@ -121,3 +121,132 @@ select.ark-small{ background: var(--bg); }
 @media (max-width: 480px){
   .ark-form-row{ flex-direction: column; }
 }
+
+/* ---------- Bereiche ---------- */
+.ark [hidden]{ display: none !important; }
+.ark-sr{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ark-tabs{ display: flex; flex-wrap: wrap; gap: 4px 22px; margin: 24px 0 20px; border-bottom: 1px solid var(--border-strong); }
+.ark-tabs button{
+  margin-bottom: -1px;
+  padding: 10px 2px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ark-tabs button:hover{ color: var(--text); }
+.ark-tabs button[aria-pressed="true"]{ border-color: var(--accent); color: var(--text); }
+.ark-intro{ margin: 0; }
+#tab-extra .ark-form{ margin-top: 14px; }
+
+/* ---------- Rollenwahl ---------- */
+.ark-picker h2{ margin-top: 0; }
+.ark-roles{ display: grid; gap: 14px; margin-top: 16px; }
+@media (min-width: 620px){ .ark-roles{ grid-template-columns: 1fr 1fr; } }
+@media (min-width: 900px){ .ark-roles{ grid-template-columns: repeat(6, 1fr); } .ark-role{ grid-column: span 2; } .ark-role:nth-child(n+4){ grid-column: span 3; } }
+.ark-role{ display: flex; flex-direction: column; align-items: flex-start; }
+.ark-role h3{ margin-bottom: 2px; font-size: 20px; }
+.ark-role p{ margin-bottom: 10px; font-size: 15px; line-height: 1.5; }
+.ark-role .ark-motto{ font-weight: 650; }
+.ark-role .ark-stats{ flex: 1; font-size: 14px; }
+.ark-role .ark-chips{ margin-top: 4px; }
+.ark-role.is-taken{ box-shadow: none; }
+.ark-role .ark-holder{ display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-weight: 650; }
+.ark-avatar.is-empty{ border: 1px dashed var(--border-strong); color: var(--muted); }
+
+/* ---------- Meilensteine ---------- */
+.ark-steps{ display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 0 0 24px; padding: 0; list-style: none; }
+.ark-steps li{ margin: 0; min-width: 0; }
+.ark-step{
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 2px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.25;
+  cursor: pointer;
+}
+.ark-step:hover, .ark-step[aria-pressed="true"]{ background: var(--soft); color: var(--text); }
+.ark-step-no{
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 700;
+}
+.ark-step.is-now .ark-step-no{ border-color: var(--accent); color: var(--accent); }
+.ark-step.is-done .ark-step-no{ border-color: var(--p-timo); background: var(--p-timo); color: #fff; }
+.ark-step.is-now{ color: var(--text); font-weight: 650; }
+
+.ark-mhead{ margin-bottom: 18px; }
+.ark-mhead h2{ margin: 0 0 6px; font-size: clamp(24px, 3vw, 32px); }
+.ark-mhead p{ margin: 0; }
+.ark .ark-kicker{ margin: 0 0 2px; color: var(--muted); font-size: 14px; }
+
+.ark-plan{ display: grid; gap: 14px; align-items: start; }
+@media (min-width: 860px){ .ark-plan{ grid-template-columns: 3fr 2fr; } }
+.ark-side{ display: grid; gap: 14px; min-width: 0; }
+.ark-mine{ min-width: 0; }
+.ark-how{ display: block; margin-top: 3px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.ark-mine .ark-task-title{ font-weight: 650; }
+.ark-mine .ark-task.is-done .ark-task-title{ font-weight: 400; }
+.ark-sub{ margin: 22px 0 0; font-size: 15px; }
+.ark-mine-foot{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; }
+.ark-mine-foot p{ margin: 0; flex: 1 1 220px; }
+.ark-mark{ flex: none; width: 18px; color: var(--p-timo); font-weight: 800; }
+:root[data-theme="dark"] .ark-mark{ color: #4ade9d; }
+
+.ark-teambars h3{ margin: 0; }
+.ark-teambars ul{ margin: 0; padding: 0; list-style: none; }
+.ark-teambars li{ display: grid; grid-template-columns: 32px 1fr; align-items: center; gap: 10px; margin: 12px 0 0; }
+.ark-teamline{ display: flex; justify-content: space-between; gap: 8px; font-size: 15px; line-height: 1.3; }
+.ark-teambars .ark-bar{ margin-top: 5px; }
+.ark-bar span:not([data-player]){ background: var(--muted); }
+
+.ark-finale{ padding: 18px; border: 2px solid var(--border-strong); border-radius: var(--radius); background: var(--card); }
+.ark-finale.is-ready{ border-color: var(--accent); background: var(--accent-soft); }
+.ark-finale h3{ margin: 0 0 8px; font-size: 20px; }
+.ark-finale h4{ margin: 12px 0 4px; font-size: 15px; }
+.ark-finale p, .ark-finale li{ font-size: 15px; line-height: 1.5; }
+.ark-finale p{ margin: 0; }
+.ark-finale ul, .ark-finale ol{ margin: 0; padding-left: 20px; }
+.ark-finale li{ margin: 4px 0; }
+.ark-finale-foot{ display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-strong); }
+.ark-finale-foot p{ flex: 1 1 180px; font-weight: 650; }
+#tab-team .ark-finale{ margin-top: 14px; }
+@media (min-width: 760px){ #tab-team .ark-finale-cols{ display: grid; grid-template-columns: 1fr 2fr; gap: 24px; } }
+#tab-team .ark-mhead + p{ margin-top: -6px; }
+.ark-won{ margin: 0 0 18px; font-size: 20px; font-weight: 700; }
+
+/* ---------- Spickzettel ---------- */
+.ark-help{ display: grid; gap: 14px; }
+.ark-help section{ min-width: 0; }
+.ark-help h2{ margin: 0 0 10px; font-size: 20px; }
+.ark-help section > :last-child{ margin-bottom: 0; }
+.ark-table{ margin-bottom: 12px; overflow-x: auto; }
+.ark-table table{ width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
+.ark-table th, .ark-table td{ padding: 8px 14px 8px 0; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.ark-table th{ font-size: 14px; }
+.ark-levels{ display: grid; gap: 4px 16px; margin: 0 0 12px; font-size: 15px; }
+.ark-levels dt{ font-weight: 700; }
+.ark-levels dd{ margin: 0 0 8px; }
+@media (min-width: 620px){ .ark-levels{ grid-template-columns: 190px 1fr; } }
+
+@media (max-width: 620px){
+  .ark-step-name{ display: none; }
+  .ark-tabs{ gap: 0 16px; }
+  .ark-tabs button{ font-size: 15px; }
+}

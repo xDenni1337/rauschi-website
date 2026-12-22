@@ -1,18 +1,17 @@
 ---
 layout: layout.njk
 translationKey: ark
-title: ARK-Aufgaben
-description: Aufgabenliste für unsere ARK-Runde.
+title: ARK-Plan
+description: Rollen, Aufgaben und Meilensteine für unsere ARK-Runde.
 permalink: /ark/
 noindex: true
 extraCss: /assets/css/ark.css
-extraJs: /assets/js/ark.js
 ---
 
 <div class="ark" id="ark">
   <header class="ark-head">
-    <h1>ARK-Aufgaben</h1>
-    <p class="muted">Wer macht was auf Dino LAN? Alle sehen denselben Stand.</p>
+    <h1>ARK-Plan</h1>
+    <p class="muted">Fünf Rollen, sieben Meilensteine, am Ende der Endboss. Alle sehen denselben Stand.</p>
   </header>
 
   <section class="ark-who" aria-labelledby="arkWhoTitle">
@@ -20,24 +19,122 @@ extraJs: /assets/js/ark.js
     <div class="ark-players" id="arkPlayers" role="group" aria-labelledby="arkWhoTitle"></div>
   </section>
 
-  <p class="ark-status" id="arkStatus" role="status">Aufgaben werden geladen …</p>
+  <p class="ark-status" id="arkStatus" role="status">Der Plan wird geladen …</p>
 
-  <form class="card ark-form" id="arkForm" hidden>
-    <label class="ark-label" for="arkTitle">Neue Aufgabe</label>
-    <div class="ark-form-row">
-      <input class="input" id="arkTitle" maxlength="140" autocomplete="off" required placeholder="z. B. Metall für die Schmiede farmen" />
-      <button class="btn btn-primary" type="submit">Hinzufügen</button>
-    </div>
-    <fieldset class="ark-assign">
-      <legend class="ark-label">Für wen? <span class="muted">Mehrere möglich. Ohne Auswahl landet sie bei „Noch offen“.</span></legend>
-      <div class="ark-chips" id="arkAssign"></div>
-    </fieldset>
-    <details class="ark-ideas">
-      <summary>Ideen für den Anfang</summary>
-      <div class="ark-chips" id="arkIdeas"></div>
-    </details>
-  </form>
+  <div class="ark-tabs" id="arkTabs" role="group" aria-label="Bereich" hidden>
+    <button type="button" data-tab="plan" aria-pressed="true">Mein Plan</button>
+    <button type="button" data-tab="team" aria-pressed="false">Team</button>
+    <button type="button" data-tab="extra" aria-pressed="false">Extra-Aufgaben <span id="arkExtraCount"></span></button>
+    <button type="button" data-tab="hilfe" aria-pressed="false">Spickzettel</button>
+  </div>
 
-  <div id="arkBoard"></div>
-  <noscript><p>Für die Aufgabenliste muss JavaScript eingeschaltet sein.</p></noscript>
+  <div id="tab-plan" hidden></div>
+  <div id="tab-team" hidden></div>
+
+  <div id="tab-extra" hidden>
+    <p class="ark-intro muted">Für alles, was nicht im Plan steht: selbst eintragen, anderen geben oder offen lassen.</p>
+    <form class="card ark-form" id="arkForm">
+      <label class="ark-label" for="arkTitle">Neue Aufgabe</label>
+      <div class="ark-form-row">
+        <input class="input" id="arkTitle" maxlength="140" autocomplete="off" required placeholder="z. B. Zaun am Strand reparieren" />
+        <button class="btn btn-primary" type="submit">Hinzufügen</button>
+      </div>
+      <fieldset class="ark-assign">
+        <legend class="ark-label">Für wen? <span class="muted">Mehrere möglich. Ohne Auswahl landet sie bei „Noch offen“.</span></legend>
+        <div class="ark-chips" id="arkAssign"></div>
+      </fieldset>
+    </form>
+    <div id="arkBoard"></div>
+  </div>
+
+  <div id="tab-hilfe" class="ark-help" hidden>
+    <section class="card">
+      <h2>So funktioniert ARK in einer Minute</h2>
+      <ol>
+        <li>Du wachst am Strand auf und sammelst mit der Faust, bis du Werkzeug hast.</li>
+        <li>Mit jedem Level bekommst du einen Punkt für deine Werte und Engramm-Punkte. Engramme sind Baupläne, die du lernst.</li>
+        <li>Dinos zähmst du meist so: betäuben, Futter ins Inventar legen, aufpassen, warten.</li>
+        <li>In den Höhlen liegen Artefakte. Damit ruft ihr an den Obelisken die drei Bosse.</li>
+        <li>Mit den drei Boss-Trophäen öffnet ihr die Tek-Höhle im Vulkan. Dort wartet der Endboss.</li>
+      </ol>
+    </section>
+
+    <section class="card">
+      <h2>Bosse auf The Island (Gamma)</h2>
+      <div class="ark-table">
+        <table>
+          <thead><tr><th>Boss</th><th>Ab Level</th><th>Leben</th><th>Das braucht ihr</th></tr></thead>
+          <tbody>
+            <tr><td>Brutmutter</td><td>30</td><td>324.000</td><td>Artefakte Hunter, Clever, Massive</td></tr>
+            <tr><td>Megapithecus</td><td>45</td><td>180.000</td><td>Artefakte Pack, Devourer, Brute</td></tr>
+            <tr><td>Drache</td><td>55</td><td>432.000</td><td>Artefakte Skylord, Immune, Strong, Cunning</td></tr>
+            <tr><td>Overseer</td><td>60</td><td>wechselt die Form</td><td>Gamma-Trophäen aller drei Bosse</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="muted">Gamma ist die leichteste Stufe. Pro Kampf dürfen höchstens 10 Spieler und 20 Dinos mit. Wie viele Dinos ihr wirklich braucht, hängt von ihren Werten ab, die Zahlen im Plan sind Richtwerte.</p>
+    </section>
+
+    <section class="card">
+      <h2>Höhlen und Artefakte</h2>
+      <div class="ark-table">
+        <table>
+          <thead><tr><th>Artefakt</th><th>Breite</th><th>Länge</th><th>Achtung</th></tr></thead>
+          <tbody>
+            <tr><td>Hunter (Jäger)</td><td>80,3</td><td>53,5</td><td>leichteste Höhle, nicht ins Wasser</td></tr>
+            <tr><td>Clever (Kluger)</td><td>41,5</td><td>46,9</td><td>eng, geradeaus gehen</td></tr>
+            <tr><td>Massive</td><td>70,6</td><td>86,1</td><td>Hitze und Lava</td></tr>
+            <tr><td>Pack (Rudel)</td><td>68,3</td><td>56,1</td><td>lang und kühl, am Ende Wasser</td></tr>
+            <tr><td>Devourer (Verschlinger)</td><td>14,7</td><td>85,4</td><td>Raubtierinsel, tiefer Schacht</td></tr>
+            <tr><td>Brute (Rohling)</td><td>53,7</td><td>10,4</td><td>unter Wasser, Quallen</td></tr>
+            <tr><td>Skylord (Himmelsfürst)</td><td>19,2</td><td>19,0</td><td>kalt, eng, Enterhaken nötig</td></tr>
+            <tr><td>Immune</td><td>62,7</td><td>37,3</td><td>Giftgas, Gasmaske nötig</td></tr>
+            <tr><td>Strong (Starker)</td><td>29,1</td><td>31,8</td><td>eiskalt, schwerste Höhle</td></tr>
+            <tr><td>Cunning (Schlauer)</td><td>45,9</td><td>88,9</td><td>unter Wasser, erst ab etwa Level 100</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Was man ab wann bauen kann</h2>
+      <dl class="ark-levels">
+        <dt>1 bis 10</dt><dd>Steinwerkzeug, Speer, Lagerfeuer, Schlafsack (4), Mörser und Narkotika (6), Bett (7), Kochtopf und Keule (8), Bola (9), Bogen (10)</dd>
+        <dt>11 bis 20</dt><dd>Holzbau (11), Zementpaste (13), Hautrüstung (15), Bewässerung (17), Futtertrog und Pökelbox (18), Schmiede, Schmelzofen und Metallwerkzeug (20)</dd>
+        <dt>21 bis 40</dt><dd>Betäubungspfeile (21), Fellrüstung (23), Steinbau (24), Armbrust (25), Sättel für Doedicurus (34), Ankylosaurus (36) und Pteranodon (38)</dd>
+        <dt>41 bis 62</dt><dd>Fabrikator und Polymer (48), Generator (49), Megatherium-Sattel (52), Schrotflinte (55), Flak (56), Sturmgewehr (58), Kühlschrank (60), Klimaanlage (61), Argentavis-Sattel (62)</dd>
+        <dt>ab 63</dt><dd>Therizinosaurus-Sattel (69), Rex-Sattel (74), Industrieofen und Yutyrannus-Sattel (80), Taucherausrüstung (81), Chemietisch (82), Gasmaske (85)</dd>
+      </dl>
+      <p class="muted">Auf Englisch heißen die Sachen im Spiel zum Beispiel Smithy (Schmiede), Refining Forge (Schmelzofen), Preserving Bin (Pökelbox) und Cementing Paste (Zementpaste).</p>
+    </section>
+
+    <section class="card">
+      <h2>Rezepte für den Kochtopf</h2>
+      <p>In jedes Rezept gehört Wasser, zum Beispiel ein gefüllter Wasserschlauch.</p>
+      <dl class="ark-levels">
+        <dt>Heiltrank</dt><dd>20 Tintobeeren, 2 Narkotika</dd>
+        <dt>Calien-Suppe (Hitze)</dt><dd>5 Zitronen, 20 Tintobeeren, 20 Amarbeeren, 10 Mejobeeren, 2 Stimulanzien</dd>
+        <dt>Fria-Curry (Kälte)</dt><dd>5 Mais (Longrass), 5 Karotten, 20 Azulbeeren, 10 Mejobeeren, 2 Narkotika</dd>
+        <dt>Lazarus-Eintopf (Luft)</dt><dd>5 Mais, 5 Kartoffeln (Savoroot), 10 Mejobeeren, 2 Narkotika, 9 gebratenes Fleisch</dd>
+        <dt>Süßer Gemüsekuchen</dt><dd>2 Bienenhonig, 4 Baumsaft, 2 Karotten, 2 Mais, 2 Kartoffeln, 4 Stimulanzien, 25 Fasern</dd>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2>Tasten und euer Server</h2>
+      <dl class="ark-levels">
+        <dt>I</dt><dd>eigenes Inventar</dd>
+        <dt>E</dt><dd>benutzen, gedrückt halten für das Menü</dd>
+        <dt>L</dt><dd>Stamm verwalten</dd>
+        <dt>M</dt><dd>Karte mit eurer Position</dd>
+        <dt>H</dt><dd>gedrückt halten für mehr Infos</dd>
+        <dt>J / U</dt><dd>alle Dinos folgen / bleiben stehen</dd>
+        <dt>T / Y</dt><dd>ein Dino folgt / bleibt stehen</dd>
+      </dl>
+      <p>Auf Dino LAN geht vieles schneller als normal: sammeln 5-mal, zähmen 10-mal, Erfahrung 4-mal, Eier ausbrüten 30-mal und Babys aufziehen 40-mal so schnell. Wilde Dinos gibt es bis Level 150. Spieler können sich gegenseitig nicht angreifen.</p>
+    </section>
+  </div>
+
+  <noscript><p>Für den Plan muss JavaScript eingeschaltet sein.</p></noscript>
 </div>
+<script type="module" src="/assets/js/ark.js"></script>
