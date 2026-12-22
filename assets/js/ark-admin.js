@@ -1,0 +1,125 @@
+// Verwaltung des ARK-Plans (/admin/ark/)
+(async () => {
+  const API = "/api/admin/ark";
+  const { ROLES } = await import("/assets/js/ark-plan.mjs");
+  const $ = (id) => document.getElementById(id);
+  let state = null;
+  let asking = null; // Spieler, dessen Herausnehmen gerade bestätigt werden soll
+
+  const STATES = {
+    neu: ["", "Eingerichtet, die erste Abfrage läuft, sobald jemand den ARK-Plan offen hat."],
+    ok: ["state-ok", "Verbunden."],
+    timeout: ["state-bad", "Der Server antwortet nicht. Vermutlich stimmt der Port nicht, RCON ist aus oder der Server startet gerade."],
+    refused: ["state-bad", "Unter diesem Port nimmt der Server keine Verbindung an. Vermutlich stimmt der Port nicht oder RCON ist aus."],
+    auth: ["state-bad", "Das Passwort stimmt nicht. In ARK_RCON_PASSWORD gehört das Admin-Passwort aus GPORTAL."],
+    closed: ["state-bad", "Der Server hat die Verbindung abgebrochen. Vermutlich ist es der falsche Port."],
+  };
+
+  function el(tag, props = {}, ...children) {
+    const node = Object.assign(document.createElement(tag), props);
+    node.append(...children.filter(Boolean));
+    return node;
+  }
+
+  async function request(method, query, body) {
+    const res = await fetch(API + (query ? `?${new URLSearchParams(query)}` : ""), {
+      method,
+      credentials: "same-origin",
+      cache: "no-store",
+      headers: body ? { "Content-Type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 401) {
+      location.replace(`/admin/?next=${encodeURIComponent(location.pathname)}`);
+      return new Promise(() => {}); // die Seite wechselt gleich
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) throw new Error(data?.error || "Der Server antwortet gerade nicht.");
+    return data;
+  }
+
+  async function run(action) {
+    $("arkAdminMsg").textContent = "";
+    try {
+      state = await action();
+    } catch (err) {
+      $("arkAdminMsg").textContent = err instanceof TypeError ? "Keine Verbindung." : err.message;
+    }
+    if (state) render();
+  }
+
+  function select(label, value, options, onchange) {
+    const node = el("select", { className: "input", ariaLabel: label, onchange: () => onchange(node.value) },
+      ...options.map(([id, text]) => el("option", { value: id }, text)));
+    node.value = value;
+    return node;
+  }
+
+  function playerRow(p) {
+    const out = Boolean(state.kicked[p.id]);
+    const role = ROLES.find((r) => state.roles[r.id] === p.id);
+    const holder = (r) => state.players.find((x) => x.id === state.roles[r.id]);
+    const choose = select(`Rolle von ${p.name}`, role?.id ?? "", [
+      ["", "Keine Rolle"],
+      ...ROLES.map((r) => [r.id, holder(r) && holder(r).id !== p.id ? `${r.name} (jetzt ${holder(r).name})` : r.name]),
+    ], (id) => run(() => (id ? request("PUT", { role: id }, { player: p.id }) : request("PUT", { role: role.id }, { player: null }))));
+    choose.disabled = out;
+
+    const ask = asking === p.id;
+    const button = el("button", {
+      type: "button",
+      className: "btn btn-ghost btn-sm" + (ask ? " is-asking" : ""),
+      onclick: () => {
+        asking = !out && !ask ? p.id : null;
+        if (asking) return render();
+        run(() => request("PUT", { player: p.id }, { kicked: !out }));
+      },
+    }, out ? "Wieder hereinlassen" : ask ? "Wirklich rauswerfen?" : "Rauswerfen");
+    return el("li", {}, el("strong", {}, p.name, out ? el("span", { className: "muted" }, "ist gerade nicht im Plan") : null), choose, button);
+  }
+
+  function nameRow(n) {
+    return el("li", {},
+      el("strong", {}, n.name, n.waiting ? el("span", { className: "muted" }, `${n.waiting} ${n.waiting === 1 ? "Ereignis wartet" : "Ereignisse warten"} auf die Zuordnung`) : null),
+      select(`Wer ist ${n.name}?`, n.player ?? "", [["", "Noch unbekannt"], ...state.players.map((p) => [p.id, p.name]), ["none", "Ignorieren"]],
+        (id) => run(() => request("PUT", { name: n.key }, { player: id || null }))));
+  }
+
+  function render() {
+    const s = state.server;
+    $("arkAdminLoading").hidden = true;
+    $("arkAdmin").hidden = false;
+    $("arkAdminPlayers").replaceChildren(...state.players.map(playerRow));
+
+    const [cls, text] = s.configured
+      ? STATES[s.status] ?? STATES.closed
+      : ["state-bad", "Noch nicht eingerichtet. Bei Netlify fehlen ARK_RCON_HOST, ARK_RCON_PORT oder ARK_RCON_PASSWORD. Nach dem Eintragen muss die Seite einmal neu veröffentlicht werden."];
+    const extra = s.configured && s.status === "ok"
+      ? ` ${s.online} online. ${s.logReady ? "Das Spielprotokoll kommt an." : "Aus dem Spielprotokoll kam noch nichts. Bleibt das so, obwohl jemand beitritt oder stirbt, ist es am Server ausgeschaltet."}`
+      : "";
+    $("arkAdminState").className = cls;
+    $("arkAdminState").textContent = text + extra;
+    $("arkAdminTest").disabled = !s.configured;
+
+    $("arkAdminNames").replaceChildren(...(s.names.length
+      ? s.names.sort((a, b) => Boolean(a.player) - Boolean(b.player)).map(nameRow)
+      : [el("li", {}, el("span", { className: "muted" }, "Noch keine. Sie erscheinen, sobald jemand auf dem Server spielt."))]));
+  }
+
+  $("arkAdminTest").addEventListener("click", async () => {
+    const reply = $("arkAdminReply");
+    $("arkAdminTest").disabled = true;
+    reply.hidden = false;
+    reply.textContent = "Frage den Server …";
+    try {
+      const r = await request("POST");
+      reply.textContent = r.ok ? `Verbindung steht. Antwort auf „ListPlayers“:\n${r.players || "(leer)"}` : (STATES[r.code] ?? STATES.closed)[1];
+    } catch (err) {
+      reply.textContent = err.message;
+    }
+    await run(() => request("GET"));
+  });
+
+  await run(() => request("GET"));
+  if (!state) $("arkAdminLoading").hidden = true;
+})();

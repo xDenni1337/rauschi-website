@@ -1,0 +1,38 @@
+---
+layout: layout.njk
+title: ARK-Plan verwalten
+description: Rollen und Spieler im ARK-Plan verwalten.
+permalink: /admin/ark/
+noindex: true
+extraCss: /assets/css/admin.css
+extraJs: /assets/js/ark-admin.js
+---
+
+<div class="dash-head">
+  <div>
+    <p class="kicker"><a href="/admin/">Privater Bereich</a></p>
+    <h1>ARK-Plan verwalten</h1>
+  </div>
+  <a class="btn btn-ghost" href="/ark/">Zum ARK-Plan</a>
+</div>
+
+<p class="form-msg" id="arkAdminMsg" role="alert"></p>
+<div class="ark-admin" id="arkAdmin" hidden>
+  <section class="card">
+    <h2>Spieler und Rollen</h2>
+    <p class="muted">Haken bleiben immer bei der Rolle. Wer herausgenommen ist, verliert die Rolle und kann nichts mehr ändern, bis du die Person wieder hereinlässt.</p>
+    <ul id="arkAdminPlayers"></ul>
+  </section>
+  <section class="card">
+    <h2>Verbindung zum ARK-Server</h2>
+    <p id="arkAdminState"></p>
+    <button class="btn btn-ghost" type="button" id="arkAdminTest">Verbindung testen</button>
+    <pre id="arkAdminReply" hidden></pre>
+  </section>
+  <section class="card">
+    <h2>Namen im Spiel</h2>
+    <p class="muted">Ordne jedem Namen einen Spieler zu, dann zählen Tode und gezähmte Dinos richtig. Was vorher passiert ist, wird nachgetragen.</p>
+    <ul id="arkAdminNames"></ul>
+  </section>
+</div>
+<p class="muted" id="arkAdminLoading">Lade …</p>

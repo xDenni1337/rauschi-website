@@ -19,6 +19,10 @@ module.exports = {
       title: "Lauf-Dashboard",
       text: "Kilometer, Pace, Puls und Bestleistungen. Neue Läufe per Apple-Fitness-Screenshot hinzufügen.",
     },
+    arkCard: {
+      title: "ARK-Plan verwalten",
+      text: "Rollen zuteilen, Spieler herausnehmen und die Verbindung zum ARK-Server prüfen.",
+    },
     dash: {
       title: "Lauf-Dashboard",
       add: "+ Lauf hinzufügen",
@@ -105,6 +109,10 @@ module.exports = {
     dashCard: {
       title: "Running dashboard",
       text: "Distance, pace, heart rate and personal bests. Add new runs from an Apple Fitness screenshot.",
+    },
+    arkCard: {
+      title: "Manage ARK plan",
+      text: "Assign roles, remove players and check the connection to the ARK server (in German).",
     },
     dash: {
       title: "Running dashboard",

@@ -1,0 +1,82 @@
+// Gemeinsamer Speicher des ARK-Plans für /api/ark und /api/admin/ark.
+// Netlify Blobs, Store "ark": Schlüssel "aufgaben" = Plan, "server" = Stand des Spielservers.
+import { getStore } from "@netlify/blobs";
+import { json } from "./auth.mjs";
+
+// Die id steckt in den gespeicherten Aufgaben und sollte gleich bleiben, der Name ist frei änderbar.
+export const PLAYERS = [
+  { id: "mirco", name: "Mirco" },
+  { id: "lucas", name: "Lucas" },
+  { id: "timo", name: "Timo" },
+  { id: "malte", name: "Malte" },
+  { id: "denni", name: "Denni" },
+];
+
+const MAX_TRIES = 8;
+
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+// roles:      Rolle -> Spieler
+// checks:     Schlüssel der Aufgabe -> { by, at }. Hängt an der Rolle, nicht am Spieler,
+//             damit beim Rollentausch nichts verloren geht.
+// milestones: Meilenstein -> { by, at }
+// quests:     Nebenquest -> { by, at }
+// help:       Schlüssel der Aufgabe -> { by, at, helper }, nur offene Anfragen
+// helped:     Spieler -> wie oft er geholfen hat
+// timers:     [{ id, kind, title, by, at, endsAt }]
+// dinos:      [{ id, name, species, level, owner, by, at }], owner null = gehört allen
+// deaths:     [{ id, by, cause, at, killer }], killer nur, wenn der Spielserver ihn gemeldet hat
+// gear:       Punkt im Boss-Check -> { have, who }, beides nur, wenn von Hand eingetragen
+// kicked:     Spieler -> { at }, vom Admin aus dem Plan genommen
+const EMPTY_PLAN = {
+  rev: 0, tasks: [], roles: {}, checks: {}, milestones: {}, quests: {}, help: {},
+  helped: {}, timers: [], dinos: [], deaths: [], gear: {}, kicked: {},
+};
+
+// checkedAt: letzte Abfrage (ms), status: siehe ark-server.mjs, logReady: Spielprotokoll kam schon einmal an
+// names:     Name im Spiel (klein geschrieben) -> { name, player }, player null = noch unbekannt, "none" = ignorieren
+// seen:      schon verarbeitete Protokollzeilen, pending: Tode und Zähmungen von noch unbekannten Namen
+const EMPTY_SERVER = {
+  rev: 0, checkedAt: 0, okAt: 0, status: "neu", logReady: false,
+  online: [], names: {}, news: [], seen: [], pending: [],
+};
+
+const EMPTY = { aufgaben: EMPTY_PLAN, server: EMPTY_SERVER };
+const store = () => getStore({ name: "ark", consistency: "strong" });
+
+export async function load(key = "aufgaben") {
+  const entry = await store().getWithMetadata(key, { type: "json" });
+  // Der lokale Emulator von "netlify dev" liefert kein ETag, dort wird ohne Bedingung gespeichert
+  const condition = !entry ? { onlyIfNew: true } : entry.etag ? { onlyIfMatch: entry.etag } : {};
+  return { data: { ...EMPTY[key], ...entry?.data }, condition };
+}
+
+// Speichert nur, wenn sich seit dem Lesen nichts geändert hat. Ergebnis: null oder der neue Stand
+export async function save({ data, condition }, changes, key = "aufgaben") {
+  const next = { ...data, ...changes, rev: data.rev + 1 };
+  const { modified } = await store().setJSON(key, next, condition);
+  return modified ? next : null;
+}
+
+// Fünf Leute ändern gleichzeitig dieselbe Liste. Hat jemand dazwischen gespeichert,
+// wird die Änderung auf dem neuen Stand wiederholt.
+export async function update(change, key = "aufgaben") {
+  for (let i = 0; i < MAX_TRIES; i++) {
+    const current = await load(key);
+    const next = await save(current, change(current.data), key);
+    if (next) return next;
+    await new Promise((r) => setTimeout(r, 40 + Math.random() * 120 * (i + 1)));
+  }
+  throw new HttpError(503, "Gerade ist viel los, bitte nochmal versuchen.");
+}
+
+export function failure(err) {
+  if (err instanceof HttpError) return json(err.status, { error: err.message });
+  console.error(err);
+  return json(500, { error: "Da ist etwas schiefgelaufen." });
+}
