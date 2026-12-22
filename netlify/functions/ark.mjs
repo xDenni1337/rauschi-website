@@ -1,5 +1,7 @@
 // Gemeinsame Aufgabenliste für die ARK-Runde (Seite /ark/).
-// Ohne Login: Wer den Link kennt, kann mitmachen. "by" sagt nur, wer man auf der Seite ist.
+// Hat der Admin einen Zugangscode gesetzt, geht ohne ihn nichts (netlify/lib/ark-access.mjs), sonst ist der Plan offen.
+// "by" sagt nur, wer man auf der Seite ist.
+//   POST   /api/ark?code    -> { code } Zugang für dieses Gerät, setzt ein Cookie
 // Gespeichert über netlify/lib/ark-store.mjs.
 //   GET    /api/ark         -> { rev, now, players, tasks, roles, checks, milestones, quests, help,
 //                                helped, timers, dinos, deaths, gear }, now = Uhrzeit des Servers
@@ -23,6 +25,7 @@
 // GET fragt nebenbei den Spielserver ab (netlify/lib/ark-server.mjs), Ergebnis in "server".
 // Rollen zuteilen und Spieler herausnehmen: netlify/functions/ark-admin.mjs
 import { randomUUID } from "node:crypto";
+import { enter, mayEnter } from "../lib/ark-access.mjs";
 import { checkServer, publicServer } from "../lib/ark-server.mjs";
 import { HttpError, failure, isMember, load, update } from "../lib/ark-store.mjs";
 import { json } from "../lib/auth.mjs";
@@ -295,6 +298,12 @@ const removeFrom = (field, id, what, by) =>
 
 export default async (req) => {
   try {
+    if (req.method === "POST" && new URL(req.url).searchParams.has("code")) {
+      const cookie = await enter((await req.json().catch(() => null))?.code);
+      return json(200, { ok: true }, cookie ? { "Set-Cookie": cookie } : {});
+    }
+    if (!(await mayEnter(req))) return json(401, { error: "Bitte zuerst den Zugangscode eingeben." });
+
     if (req.method === "GET") {
       // Ein Problem mit dem Spielserver darf den Plan nicht aufhalten
       await checkServer().catch((err) => console.error("Spielserver:", err));

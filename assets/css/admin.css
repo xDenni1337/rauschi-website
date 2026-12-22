@@ -380,6 +380,8 @@
 .ark-admin-member > div .input{ width: 100%; }
 .ark-admin-member > div .input:first-child{ font-weight: 650; }
 .ark-admin-add{ display: flex; gap: 10px; margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--border-strong); }
+.ark-admin-code{ display: flex; flex-wrap: wrap; gap: 10px; margin: 4px 0 12px; }
+.ark-admin-code .input{ flex: 1 1 200px; min-width: 0; }
 .ark-admin-add .input{ flex: 1; min-width: 0; }
 @media (max-width: 760px){
   .ark-admin .ark-admin-member{ grid-template-columns: 1fr 1fr; }

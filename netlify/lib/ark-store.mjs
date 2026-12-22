@@ -1,5 +1,5 @@
 // Gemeinsamer Speicher des ARK-Plans für /api/ark und /api/admin/ark.
-// Netlify Blobs, Store "ark": Schlüssel "aufgaben" = Plan, "server" = Stand des Spielservers.
+// Netlify Blobs, Store "ark": Schlüssel "aufgaben" = Plan, "server" = Stand des Spielservers, "zugang" = Zugangscode.
 import { getStore } from "@netlify/blobs";
 import { json } from "./auth.mjs";
 
@@ -54,7 +54,10 @@ const EMPTY_SERVER = {
   online: [], names: {}, news: [], seen: [], pending: [], lines: [],
 };
 
-const EMPTY = { aufgaben: EMPTY_PLAN, server: EMPTY_SERVER };
+// siehe ark-access.mjs. code null = offen für alle, fails = falsche Versuche seit failsFrom (ms)
+const EMPTY_ACCESS = { rev: 0, code: null, token: null, fails: 0, failsFrom: 0 };
+
+const EMPTY = { aufgaben: EMPTY_PLAN, server: EMPTY_SERVER, zugang: EMPTY_ACCESS };
 const store = () => getStore({ name: "ark", consistency: "strong" });
 
 export async function load(key = "aufgaben") {
