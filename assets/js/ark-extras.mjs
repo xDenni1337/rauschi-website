@@ -159,6 +159,12 @@ export const CAUSES = [
   { id: "dumm", name: "Eigene Dummheit" },
 ];
 
+// Kurzer Grund für Listen. Vom Server gemeldete Tode nennen den Täter, wenn es einen gab.
+export function causeName(death) {
+  if (death.killer) return `getötet von ${death.killer}`;
+  return CAUSES.find((c) => c.id === death.cause)?.name ?? "Grund unbekannt";
+}
+
 // ---------- Erfolge ----------
 
 // Erfolge werden nicht gespeichert, sondern aus dem Stand berechnet.

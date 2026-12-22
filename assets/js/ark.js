@@ -6,7 +6,7 @@ import {
 } from "./ark-plan.mjs";
 import {
   ACHIEVEMENTS, BOSSES, CAUSES, SPECIES, TEAM_ACHIEVEMENTS, TIMER_KINDS,
-  bossReadiness, earned, gearItems, gearStatus,
+  bossReadiness, causeName, earned, gearItems, gearStatus,
 } from "./ark-extras.mjs";
 import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
 
@@ -39,6 +39,8 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   let zenLast = null; // zuletzt im Fokus-Modus abgehakte Aufgabe, für "Zurück"
   let sound = false;
   let beamer = false;
+  let kickedOut = false; // der Admin hat mich aus dem Plan genommen
+  let lastNews = Date.now(); // wann sich zuletzt etwas geändert hat
   let tickerStep = 0;
   let boss = null; // angesehener Boss im Boss-Check, null = der nächste
   let editDino = null; // id des Dinos, der gerade geändert wird
@@ -79,8 +81,10 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     lastShare.set(key, share);
   }
 
-  const nameOf = (id) => state.players.find((p) => p.id === id)?.name || "?";
-  const avatar = (p) => el("span", { class: "ark-avatar", data: { player: p.id }, "aria-hidden": "true" }, p.name.slice(0, 2));
+  // everyone enthält auch Spieler, die gerade nicht im Plan sind, zum Beispiel für alte Einträge
+  const person = (id) => state.everyone.find((p) => p.id === id);
+  const nameOf = (id) => person(id)?.name || "Euer Stamm";
+  const avatar = (p) => el("span", { class: "ark-avatar" + (p ? "" : " is-ark"), data: { player: p?.id ?? "" }, "aria-hidden": "true" }, p ? p.name.slice(0, 2) : "ARK");
   const mayEdit = (t) => !t.assignee || t.assignee === me || t.createdBy === me;
 
   function say(text, isError = false) {
@@ -102,6 +106,8 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     const data = await res.json().catch(() => null);
     if (!res.ok || !data) throw new Error(data?.error || "Der Server antwortet gerade nicht.");
     clock = Date.parse(data.now) - Date.now();
+    // Den Stand des Spielservers liefert nur das regelmäßige Abfragen, nicht jede Änderung
+    if (state && !("server" in data)) data.server = state.server;
     return data;
   }
 
@@ -116,13 +122,26 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     for (const [id, v] of fresh("quests").slice(0, 2)) {
       toast(`${nameOf(v.by)} hat eine Nebenquest geschafft: ${QUESTS.find((q) => q.id === id)?.title}`);
     }
-    const added = (field) => next[field].filter((x) => x.by !== me && !old[field].some((y) => y.id === x.id));
+    const added = (field) => next[field].filter((x) => (x.by !== me || x.auto) && !old[field].some((y) => y.id === x.id));
     for (const d of added("dinos").slice(0, 2)) toast(dinoNews(d));
     for (const d of added("deaths").slice(0, 2)) toast(deathNews(d));
+    if (old.server && next.server) {
+      const came = next.server.news.filter((n) => n.kind === "join" && !old.server.news.some((o) => o.id === n.id) && n.player !== me);
+      for (const n of came.slice(-2)) toast(serverNews(n));
+    }
   }
 
-  const dinoNews = (d) => `${nameOf(d.by)} hat einen Dino eingetragen: ${d.name} (${d.species}, Level ${d.level})`;
-  const deathNews = (d) => `${nameOf(d.by)} ist gestorben: ${CAUSES.find((c) => c.id === d.cause)?.name ?? "?"}`;
+  const serverName = (x) => (x.player ? nameOf(x.player) : x.name);
+  function serverNews(n) {
+    if (n.kind === "join") return `${serverName(n)} ist jetzt auf dem Server`;
+    if (n.kind === "leave") return `${serverName(n)} hat den Server verlassen`;
+    return `Dino verloren: ${n.dino}${n.killer ? `, getötet von ${n.killer}` : ""}`;
+  }
+
+  const dinoNews = (d) => d.auto
+    ? `${nameOf(d.by)} hat einen Dino gezähmt: ${d.species}, Level ${d.level}`
+    : `${nameOf(d.by)} hat einen Dino eingetragen: ${d.name} (${d.species}, Level ${d.level})`;
+  const deathNews = (d) => `${nameOf(d.by)} ist gestorben: ${causeName(d)}`;
 
   // Neue Erfolge melden, eigene und die der anderen
   function announceBadges() {
@@ -178,11 +197,15 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
       const data = await request("GET");
       if (pending) return;
       const first = !state;
-      if (first || data.rev > state.rev) {
+      if (first || data.rev > state.rev || data.server?.rev !== state.server?.rev) {
         const old = state;
+        if (old && data.rev > old.rev) lastNews = Date.now();
         state = data;
         if (old) announce(old, data);
-        if (!state.players.some((p) => p.id === me)) me = null;
+        if (me && !state.players.some((p) => p.id === me)) {
+          kickedOut = Boolean(state.kicked[me]);
+          me = null;
+        }
         if (first) {
           if (me) chosen = new Set([me]);
           $("arkDinoOwner").append(...state.players.map((p) => el("option", { value: p.id }, p.name)), el("option", { value: "" }, "Allen"));
@@ -190,7 +213,8 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
         }
         render();
       }
-      if (first || status.classList.contains("is-error")) prompt();
+      if (kickedOut) say("Denni hat dich gerade aus dem Plan genommen. Meld dich bei Denni, wenn du wieder rein möchtest.", true);
+      else if (first || status.classList.contains("is-error")) prompt();
     } catch (e) {
       say(state ? "Keine Verbindung. Ich versuche es gleich wieder." : "Der Plan konnte nicht geladen werden. Ich versuche es gleich wieder.", true);
     }
@@ -335,6 +359,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   }
 
   function choosePlayer(id) {
+    kickedOut = false;
     me = id;
     chosen = new Set(id ? [id] : []);
     confirmId = null;
@@ -346,9 +371,18 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     render();
   }
 
+  // Wer ist gerade im Spiel? null = keine Verbindung zum Server
+  const onServer = () => (state.server?.status === "ok" ? state.server.online.filter((x) => x.player !== "none") : null);
+
   function renderPlayers() {
+    const online = onServer();
+    const others = (online ?? []).filter((x) => !x.player).map((x) => x.name);
+    const live = !state.server || state.server.status === "neu" ? "Live-Stand der Gruppe"
+      : !online ? "Der ARK-Server antwortet gerade nicht"
+      : online.length ? `${online.length} Spieler auf dem Server${others.length ? `, auch ${others.join(", ")}` : ""}`
+      : "Gerade ist niemand auf dem Server";
     $("arkWho").replaceChildren(...(me
-      ? ["Live-Stand der Gruppe", el("button", { type: "button", class: "ark-link", onclick: () => choosePlayer(null) }, `Nicht ${nameOf(me)}?`)]
+      ? [live, el("button", { type: "button", class: "ark-link", onclick: () => choosePlayer(null) }, `Nicht ${nameOf(me)}?`)]
       : ["Wer bist du? Tippe auf deine Karte."]));
 
     const m = MILESTONES[Math.min(current(), MILESTONES.length - 1)];
@@ -357,6 +391,7 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
       const step = role ? roleProgress(m, role.id, state) : { done: 0, total: 1 };
       const all = role ? roleShare(role.id, state) : 0;
       const quests = Object.values(state.quests).filter((q) => q.by === p.id).length;
+      const playing = online?.find((x) => x.player === p.id);
       const asks = Object.values(state.help).some((h) => h.by === p.id);
       const helps = Object.values(state.help).find((h) => h.helper === p.id);
 
@@ -367,7 +402,8 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
       const content = [
         ring,
         el("span", { class: "ark-player-text" },
-          el("span", { class: "ark-player-name" }, p.name, p.id === me ? el("span", { class: "ark-you" }, "du") : null),
+          el("span", { class: "ark-player-name" }, p.name, p.id === me ? el("span", { class: "ark-you" }, "du") : null,
+            playing ? el("span", { class: "ark-online", title: `Im Spiel, ${ago(playing.since).replace("vor", "seit").replace("gerade eben", "gerade beigetreten")}` }, "im Spiel") : null),
           el("span", { class: "ark-player-role" }, role ? role.name : "noch ohne Rolle")),
         el("span", { class: "ark-player-stats" },
           el("span", {}, role ? `${step.done} von ${step.total}` : "–"),
@@ -514,9 +550,9 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
 
       const face = h.helper || best?.player;
       return el("section", { class: "ark-helpcard" + (iAmBest ? " is-forme" : "") },
-        avatar(state.players.find((p) => p.id === h.by)),
+        avatar(person(h.by)),
         face ? el("span", { class: "ark-helparrow", "aria-hidden": "true" }, h.helper ? "+" : "?") : null,
-        face ? avatar(state.players.find((p) => p.id === face)) : null,
+        face ? avatar(person(face)) : null,
         el("div", { class: "ark-helptext" },
           el("strong", {}, head), el("span", {}, task.title), detail ? el("span", { class: "muted" }, detail) : null),
         el("div", { class: "ark-chips" }, ...actions));
@@ -682,11 +718,14 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
       }),
       ...stamps(state.milestones, (id) => `Meilenstein geschafft: ${MILESTONES.find((m) => m.id === id)?.finale.title}`),
       ...stamps(state.help, (key) => title(key) && `Braucht Hilfe: ${title(key)}`),
-      ...state.dinos.map((d) => ({ at: d.at, by: d.by, text: `Neuer Dino: ${d.name} (${d.species}, Level ${d.level})` })),
-      ...state.deaths.map((d) => ({ at: d.at, by: d.by, text: `Gestorben: ${CAUSES.find((c) => c.id === d.cause)?.name}` })),
+      ...state.dinos.map((d) => ({ at: d.at, by: d.by, text: `Neuer Dino: ${d.name === d.species ? "" : `${d.name}, `}${d.species} Level ${d.level}` })),
+      ...state.deaths.map((d) => ({ at: d.at, by: d.by, text: `Gestorben: ${causeName(d)}` })),
+      ...(state.server?.news ?? []).map((n) => ({ at: n.at, by: n.player, name: n.name, text: { join: "Ist jetzt auf dem Server", leave: "Hat den Server verlassen" }[n.kind] ?? serverNews(n) })),
       ...state.timers.filter((t) => remaining(t) <= 0).map((t) => ({ at: t.endsAt, by: t.by, text: timerDone(t) })),
     ].filter((x) => x.text).sort((a, b) => b.at.localeCompare(a.at));
   }
+
+  const sayWho = (x) => (x.by ? nameOf(x.by) : x.name ?? "Euer Stamm");
 
   function feed() {
     const entries = events().slice(0, 6);
@@ -694,8 +733,8 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
       el("h3", {}, "Zuletzt passiert"),
       entries.length
         ? el("ul", {}, ...entries.map((x) => el("li", {},
-            avatar(state.players.find((p) => p.id === x.by)),
-            el("span", {}, x.text, el("span", { class: "ark-task-from muted" }, `${nameOf(x.by)}, ${ago(x.at)}`)))))
+            avatar(person(x.by)),
+            el("span", {}, x.text, el("span", { class: "ark-task-from muted" }, `${sayWho(x)}, ${ago(x.at)}`)))))
         : el("p", { class: "muted" }, "Noch nichts. Wer setzt den ersten Haken?"));
   }
 
@@ -704,13 +743,13 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   function renderTicker() {
     const list = events().slice(0, 6);
     const x = list[beamer && list.length ? tickerStep % list.length : 0];
-    const text = x ? `${nameOf(x.by)} · ${x.text}` : "Hier steht, was gerade bei euch passiert.";
+    const text = x ? `${sayWho(x)} · ${x.text}` : "Hier steht, was gerade bei euch passiert.";
     const time = x ? ago(x.at) : "";
     if (`${text}${time}` === tickerText) return;
     const isNew = !tickerText.startsWith(text);
     tickerText = `${text}${time}`;
     const line = el("span", { class: isNew ? "is-new" : "" }, text);
-    $("arkTicker").replaceChildren(...(x ? [avatar(state.players.find((p) => p.id === x.by))] : []), line, el("time", {}, time));
+    $("arkTicker").replaceChildren(...(x ? [avatar(person(x.by))] : []), line, el("time", {}, time));
   }
 
   // ---------- Timer ----------
@@ -913,23 +952,33 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
   function deathCard() {
     const rows = state.players.map((p) => {
       const list = state.deaths.filter((d) => d.by === p.id);
-      const top = CAUSES.map((c) => ({ c, n: list.filter((d) => d.cause === c.id).length })).sort((a, b) => b.n - a.n)[0];
+      const reasons = new Map();
+      for (const d of list) reasons.set(causeName(d), (reasons.get(causeName(d)) ?? 0) + 1);
+      const top = [...reasons].sort((a, b) => b[1] - a[1])[0]?.[0];
       return { p, n: list.length, top };
     }).sort((a, b) => b.n - a.n);
     const max = Math.max(1, rows[0].n);
     const last = state.deaths.filter((d) => d.by === me).at(-1);
+    // Sobald der Server Tode meldet, tippt man nur noch den Grund an, wenn der Server ihn nicht kennt
+    const auto = state.server?.logReady && state.server.status === "ok";
+    const askWhy = auto && last?.auto && last.cause === "unbekannt";
+    const explain = (cause) => mutate(() => {
+      state.deaths = state.deaths.map((d) => (d.id === last.id ? { ...d, cause } : d));
+    }, "PATCH", { death: last.id }, { cause }).catch(() => {});
     return el("section", { class: "card ark-deaths" },
       el("h2", { class: "ark-col-title" }, "Todeszähler"),
       el("ol", {}, ...rows.map(({ p, n, top }) => el("li", {},
         avatar(p),
         el("div", {},
-          el("span", { class: "ark-death-name" }, el("strong", {}, p.name), el("span", { class: "muted" }, n ? `meistens: ${top.c.name}` : "lebt noch")),
+          el("span", { class: "ark-death-name" }, el("strong", {}, p.name), el("span", { class: "muted" }, n ? `meistens: ${top}` : "lebt noch")),
           bar({ done: n, total: max }, `tod-${p.id}`, p.id)),
         el("strong", { class: "ark-death-n" }, String(n))))),
-      me ? el("p", { class: "ark-label" }, "Du bist gestorben? Woran? ", el("span", { class: "muted" }, "Antippen zählt sofort.")) : null,
-      me ? el("div", { class: "ark-chips" }, ...CAUSES.map((c) =>
-        el("button", { type: "button", class: "ark-chip", data: { focus: `tod-${c.id}` }, onclick: () => die(c.id) }, c.name))) : null,
-      me && last && last.id !== "neu" ? el("p", { class: "ark-undo muted" }, `Dein letzter Tod: ${CAUSES.find((c) => c.id === last.cause)?.name}, ${ago(last.at)}. `,
+      auto && !askWhy ? el("p", { class: "ark-undo muted" }, "Zählt automatisch, der ARK-Server meldet jeden Tod.") : null,
+      askWhy ? el("p", { class: "ark-label" }, "Woran bist du zuletzt gestorben? ", el("span", { class: "muted" }, "Der Server hat keinen Grund genannt.")) : null,
+      me && !auto ? el("p", { class: "ark-label" }, "Du bist gestorben? Woran? ", el("span", { class: "muted" }, "Antippen zählt sofort.")) : null,
+      me && (!auto || askWhy) ? el("div", { class: "ark-chips" }, ...CAUSES.map((c) =>
+        el("button", { type: "button", class: "ark-chip", data: { focus: `tod-${c.id}` }, onclick: () => (askWhy ? explain(c.id) : die(c.id)) }, c.name))) : null,
+      me && last && last.id !== "neu" && !last.auto ? el("p", { class: "ark-undo muted" }, `Dein letzter Tod: ${causeName(last)}, ${ago(last.at)}. `,
         el("button", { type: "button", class: "ark-link", data: { focus: "tod-undo" }, onclick: () =>
           mutate(() => { state.deaths = state.deaths.filter((d) => d.id !== last.id); }, "DELETE", { death: last.id }, {}).catch(() => {}) }, "Zurücknehmen")) : null);
   }
@@ -1315,7 +1364,13 @@ import { celebrate, playChime, unlockSound } from "./ark-feier.mjs";
     tickerStep++;
     if (state) renderTicker();
   }, 7000);
-  setInterval(() => { if (!document.hidden) refresh(); }, POLL_MS);
+  // Passiert lange nichts und ist niemand im Spiel, reicht jede dritte Abfrage
+  let round = 0;
+  setInterval(() => {
+    round++;
+    const quiet = state && Date.now() - lastNews > 10 * 60000 && !onServer()?.length;
+    if (!document.hidden && (!quiet || round % 3 === 0)) refresh();
+  }, POLL_MS);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
   // Für den Fernseher: /ark/#beamer öffnet direkt die Beamer-Ansicht
   if (location.hash === "#beamer") setBeamer(true);

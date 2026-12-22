@@ -1,0 +1,172 @@
+// Verbindet den Plan mit dem ARK-Server: Wer ist online, wer ist gestorben, wer hat was gezähmt?
+// Braucht die Netlify-Variablen ARK_RCON_HOST, ARK_RCON_PORT und ARK_RCON_PASSWORD (Admin-Passwort).
+// Gefragt wird nur, solange jemand die Seite offen hat, und höchstens alle CHECK_MS.
+import { createHash } from "node:crypto";
+import { PLAYERS, load, save, update } from "./ark-store.mjs";
+import { rcon } from "./rcon.mjs";
+
+const CHECK_MS = 9000;
+const RETRY_MS = 60000; // nach einem Fehler seltener fragen
+const MAX_SEEN = 400; // der Server hält höchstens 100 Zeilen auf einmal bereit
+const MAX_NEWS = 30;
+const MAX_PENDING = 200;
+const MAX_NAMES = 60;
+const MAX_DINOS = 300;
+const MAX_DEATHS = 2000;
+
+const env = (name) => (globalThis.Netlify?.env?.get?.(name) ?? process.env[name] ?? "").trim();
+
+export function serverConfig() {
+  const config = { host: env("ARK_RCON_HOST"), port: Number(env("ARK_RCON_PORT")), password: env("ARK_RCON_PASSWORD") };
+  return config.host && config.port > 0 && config.port < 65536 && config.password ? config : null;
+}
+
+export const askServer = (config, commands = ["ListPlayers", "GetGameLog"]) => rcon(config, commands);
+
+// ---------- Antworten lesen ----------
+
+// "0. Malte, 76561198000000000" je Zeile, sonst "No Players Connected"
+export function parsePlayers(text) {
+  return [...text.matchAll(/^\s*\d+\.\s+(.+),\s*\S+\s*$/gm)].map((m) => m[1].trim());
+}
+
+const clean = (line) => line.replace(/<[^>]*>/g, "").trim();
+const isReply = (line) => /^Server received/i.test(line); // "Server received, But no response!!"
+
+// Eine Protokollzeile, zum Beispiel
+//   [2017.02.13-20.31.00:205][486]2017.02.13_20.31.00: Baltes - Lvl 67 (Tribe of Baltes) was killed by a Argentavis - Lvl 30 ()!
+export function parseLine(raw, now = Date.now()) {
+  const m = clean(raw).match(/^(?:\[[^\]]*\])*\s*(\d{4})\.(\d\d)\.(\d\d)_(\d\d)\.(\d\d)\.(\d\d):\s*(.+)$/);
+  if (!m) return null;
+  const text = m[7];
+  if (/\bDay \d+, \d\d:\d\d:\d\d/.test(text)) return null; // Stammesprotokoll, meldet dasselbe noch einmal
+
+  // Die Uhr des Servers kann in einer anderen Zeitzone laufen, dann gilt die Uhrzeit der Abfrage
+  const time = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6]);
+  const at = new Date(time > now + 60000 || time < now - 48 * 3600000 ? now : time).toISOString();
+  const base = { id: createHash("sha256").update(`${m.slice(1, 7).join("")} ${text}`).digest("hex").slice(0, 20), at };
+
+  let x = text.match(/^(.+) (joined|left) this ARK!$/);
+  if (x) return { ...base, kind: x[2] === "joined" ? "join" : "leave", name: x[1] };
+
+  x = text.match(/^(?:(.+) of )?Tribe (.*?) ?Tamed an? (.+) - Lvl (\d+) \(([^()]*)\)!$/) ?? null;
+  if (x) return { ...base, kind: "tame", name: x[1] ?? null, species: (x[5] || x[3]).replace(/^Baby /, ""), level: Number(x[4]) };
+  x = text.match(/^(.+) Tamed an? (.+) - Lvl (\d+) \(([^()]*)\)!$/);
+  if (x) return { ...base, kind: "tame", name: x[1], species: (x[4] || x[2]).replace(/^Baby /, ""), level: Number(x[3]) };
+
+  const killer = "(?: by (?:an? )?(.+?)(?: - Lvl \\d+.*)?)?!$";
+  // Dinos haben zwei Klammern: Art und Stamm
+  x = text.match(new RegExp(`^(.+) - Lvl (\\d+) \\(([^()]+)\\) \\([^()]*\\) was killed${killer}`));
+  if (x) return { ...base, kind: "dinodeath", name: null, dino: x[1], species: x[3], killer: x[4] ?? null };
+  x = text.match(new RegExp(`^(.+) - Lvl (\\d+)(?: \\([^()]*\\))? was killed${killer}`));
+  if (x) return { ...base, kind: "death", name: x[1], level: Number(x[2]), killer: x[3] ?? null };
+  return null;
+}
+
+// Mirko und Lukas sollen auch Mirco und Lucas sein
+const plain = (name) => name.toLowerCase().normalize("NFD").replace(/[^a-z]/g, "").replaceAll("k", "c");
+function guess(name) {
+  const hits = PLAYERS.filter((p) => plain(name).includes(plain(p.id)));
+  return hits.length === 1 ? hits[0].id : null;
+}
+
+// ---------- Stand fortschreiben ----------
+
+// Tode und Zähmungen in den Plan übernehmen. Die id kommt aus der Protokollzeile, doppelt zählt also nichts.
+function record(events) {
+  return ({ deaths, dinos }) => {
+    const isNew = (list) => (e) => !list.some((x) => x.id === e.id);
+    const newDeaths = events.filter((e) => e.kind === "death").filter(isNew(deaths))
+      .map((e) => ({ id: e.id, by: e.player, at: e.at, cause: e.killer ? "gefressen" : "unbekannt", killer: e.killer, auto: true }));
+    const newDinos = events.filter((e) => e.kind === "tame").filter(isNew(dinos))
+      .map((e) => ({ id: e.id, by: e.player, at: e.at, name: e.species.slice(0, 40), species: e.species.slice(0, 40), level: e.level, owner: e.player, auto: true }));
+    return {
+      deaths: [...deaths, ...newDeaths].slice(-MAX_DEATHS),
+      dinos: [...dinos, ...newDinos.slice(0, Math.max(0, MAX_DINOS - dinos.length))],
+    };
+  };
+}
+
+export function digest(data, [playersText, logText], now = Date.now()) {
+  const names = { ...data.names };
+  const who = (name) => {
+    const key = name.toLowerCase();
+    if (!Object.hasOwn(names, key)) {
+      if (Object.keys(names).length >= MAX_NAMES) return null;
+      names[key] = { name, player: guess(name) };
+    }
+    return names[key].player;
+  };
+
+  const online = parsePlayers(playersText).map((name) => ({
+    name,
+    player: who(name),
+    since: data.online.find((x) => x.name === name)?.since ?? new Date(now).toISOString(),
+  }));
+
+  const lines = logText.split("\n").filter((line) => line.trim() && !isReply(line.trim()));
+  const events = lines.map((line) => parseLine(line, now)).filter((e) => e && !data.seen.includes(e.id))
+    .map((e) => ({ ...e, player: e.name === null ? null : who(e.name) }));
+
+  const counted = events.filter((e) => e.kind === "death" || e.kind === "tame");
+  // Zähmungen ohne Namen gehören dem ganzen Stamm, sonst muss erst klar sein, wer das ist
+  const known = counted.filter((e) => e.name === null || PLAYERS.some((p) => p.id === e.player));
+  const unknown = counted.filter((e) => e.name !== null && e.player === null);
+  const news = events.filter((e) => ["join", "leave", "dinodeath"].includes(e.kind) && e.player !== "none")
+    .map(({ id, at, kind, name, player, dino, species, killer }) => ({ id, at, kind, name, player, dino, species, killer }));
+
+  return {
+    known,
+    changes: {
+      status: "ok", okAt: now, names, online,
+      logReady: data.logReady || lines.length > 0,
+      seen: [...data.seen, ...events.map((e) => e.id)].slice(-MAX_SEEN),
+      pending: [...data.pending, ...unknown].slice(-MAX_PENDING),
+      news: [...data.news, ...news].slice(-MAX_NEWS),
+    },
+  };
+}
+
+// Fragt den Server, falls es wieder so weit ist. Bei mehreren offenen Seiten übernimmt das nur eine.
+export async function checkServer() {
+  const config = serverConfig();
+  if (!config) return;
+  const current = await load("server");
+  const wait = ["ok", "neu"].includes(current.data.status) ? CHECK_MS : RETRY_MS;
+  if (Date.now() - current.data.checkedAt < wait) return;
+  if (!(await save(current, { checkedAt: Date.now() }, "server"))) return;
+
+  let replies;
+  try {
+    replies = await askServer(config);
+  } catch (err) {
+    await update(() => ({ status: err.code ?? "closed", online: [] }), "server");
+    return;
+  }
+  // Erst in den Plan, dann als gelesen markieren: Bricht es dazwischen ab, geht nichts verloren
+  const { known } = digest((await load("server")).data, replies);
+  if (known.length) await update(record(known));
+  await update((data) => digest(data, replies).changes, "server");
+}
+
+// Der Admin ordnet einem Namen aus dem Spiel einen Spieler zu
+export async function assignName(key, player) {
+  let waiting = [];
+  const next = await update((data) => {
+    waiting = data.pending.filter((e) => e.name.toLowerCase() === key).map((e) => ({ ...e, player }));
+    return {
+      names: { ...data.names, [key]: { ...data.names[key], player } },
+      online: data.online.map((x) => (x.name.toLowerCase() === key ? { ...x, player } : x)),
+      pending: player ? data.pending.filter((e) => e.name.toLowerCase() !== key) : data.pending,
+    };
+  }, "server");
+  if (player && player !== "none" && waiting.length) await update(record(waiting));
+  return next;
+}
+
+// Das dürfen alle sehen. Adresse und Passwort sind nirgends dabei.
+export function publicServer(data) {
+  if (!serverConfig()) return null;
+  const { rev, okAt, status, logReady, online, news } = data;
+  return { rev, okAt, status, logReady, online, news };
+}

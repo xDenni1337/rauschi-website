@@ -354,3 +354,23 @@
   .dropzone{ flex-direction: column; align-items: flex-start; }
 }
 .table-more{ margin-top: 12px; }
+
+/* ---------- ARK-Plan verwalten (/admin/ark/) ---------- */
+.ark-admin{ display: grid; gap: 14px; }
+.ark-admin h2{ margin: 0 0 4px; font-size: 20px; }
+.ark-admin section > p{ margin: 0 0 8px; }
+.ark-admin ul{ margin: 0; padding: 0; list-style: none; }
+.ark-admin li{ display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 8px 12px; margin: 0; padding: 12px 0; }
+.ark-admin li + li{ border-top: 1px solid var(--border); }
+.ark-admin li strong{ overflow-wrap: anywhere; }
+.ark-admin li .muted{ display: block; font-size: 14px; font-weight: 400; }
+.ark-admin .input{ width: auto; min-width: 150px; }
+.ark-admin .btn.is-asking{ border-color: var(--bad); background: var(--bad); color: #fff; }
+:root[data-theme="dark"] .ark-admin .btn.is-asking{ color: #2a0a0a; }
+.ark-admin .state-ok{ color: var(--good); font-weight: 650; }
+.ark-admin .state-bad{ color: var(--bad); font-weight: 650; }
+.ark-admin pre{ margin: 10px 0 0; padding: 12px; border-radius: 10px; background: var(--soft); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 560px){
+  .ark-admin li{ grid-template-columns: 1fr auto; }
+  .ark-admin li > :first-child{ grid-column: 1 / -1; }
+}

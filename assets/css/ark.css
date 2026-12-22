@@ -585,3 +585,8 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
   .ark-tabs button{ flex: none; margin-bottom: 0; }
   .ark-zen-list li{ gap: 10px; }
 }
+
+/* ---------- Spielserver ---------- */
+.ark .ark-avatar.is-ark{ background: #3d5a52; font-size: 11px; }
+.ark-online{ display: block; color: #4fdca0; font-size: 13px; font-weight: 650; white-space: nowrap; }
+.ark-online::before{ content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 50%; background: currentColor; }
