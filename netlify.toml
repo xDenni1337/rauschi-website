@@ -16,7 +16,7 @@
     X-Robots-Tag = "noindex, nofollow"
     Cache-Control = "no-store"
 
-# ARK-Aufgaben: nur über den Link erreichbar, nicht indexieren
+# ARK-Plan: von der LAN-Party 2026 verlinkt, aber nicht indexieren
 [[headers]]
   for = "/ark/*"
   [headers.values]

@@ -10,7 +10,7 @@
     <h1 class="hero-title">{{ title }}</h1>
 
     <p class="hero-subtitle">
-      <strong>{{ t.start }}:</strong> {{ t.date }}
+      <strong>{{ t.start }}:</strong> {{ event.datum }}
       <span class="dot">·</span>
       <strong>{{ t.status }}:</strong> <span id="cd-status">{{ t.running }}</span>
     </p>
@@ -37,7 +37,10 @@
     </div>
 
     <div class="hero-actions">
-      <a class="btn btn-primary" href="{{ contactUrl }}">{{ t.join }}</a>
+      {%- if event.ark %}
+      <a class="btn btn-primary" href="/ark/">{{ t.ark }}</a>
+      {%- endif %}
+      <a class="btn {{ "btn-ghost" if event.ark else "btn-primary" }}" href="{{ contactUrl }}">{{ t.join }}</a>
     </div>
   </div>
 </section>
@@ -46,8 +49,8 @@
 <script>
   (function () {
     const T = {{ t | dump | safe }};
-    // Zielzeit: 27.12.2025 16:30 (lokale Zeit des Besuchers)
-    const target = new Date(2025, 11, 27, 16, 30, 0); // 11 = Dezember
+    // Startzeit aus dem Front Matter (event.start), mit Zeitzone
+    const target = new Date("{{ event.start }}");
 
     const elDays = document.getElementById("cd-days");
     const elHours = document.getElementById("cd-hours");
