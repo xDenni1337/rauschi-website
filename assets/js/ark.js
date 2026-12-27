@@ -174,6 +174,7 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
   function serverNews(n) {
     if (n.kind === "join") return `${serverName(n)} ist jetzt auf dem Server`;
     if (n.kind === "leave") return `${serverName(n)} hat den Server verlassen`;
+    if (n.kind === "wreck") return `${n.killer} hat euch etwas zerstört: ${n.item}`;
     return `Dino verloren: ${n.dino}${n.killer ? `, getötet von ${n.killer}` : ""}`;
   }
 
@@ -1279,6 +1280,7 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
       r.fastest && ["Schnellster Doppel-Tod", nameOf(r.fastest.by), `${duration(r.fastest.gap)} zwischen zwei Toden`],
       r.strongest && ["Stärkster Gegner", withLevel(r.strongest.killer, r.strongest.killerLevel), `hat ${nameOf(r.strongest.by)} erwischt`],
       r.worstHour && ["Schlimmste Stunde", `${dateTime(r.worstHour.at)} Uhr`, `${r.worstHour.deaths.length} ${r.worstHour.deaths.length === 1 ? "Tod" : "Tode"}`],
+      r.vandal && ["Größter Randalierer", r.vandal.name, `hat zerstört: ${r.vandal.items.map((w) => w.item).slice(0, 3).join(", ")}${r.vandal.n > 3 ? " und mehr" : ""}`],
       r.tame && ["Stärkster Dino", withLevel(r.tame.species, r.tame.level), r.tame.by ? `von ${nameOf(r.tame.by)}` : "gezähmt"],
     ].filter(Boolean);
     return el("section", { class: "card" },
@@ -1320,6 +1322,7 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
         tile(s.peak, "gleichzeitig online, höchstens"),
         tile(s.tames.length, "Dinos dazugekommen"),
         tile(s.losses.length, "Dinos verloren"),
+        tile(s.wrecks.length, "Bauten zerstört"),
         state.server?.day ? tile(state.server.day, "Tag auf der Insel") : ""),
       empty ? el("p", { class: "ark-empty muted" }, "In diesem Zeitraum war noch niemand auf dem Server.") : null,
       empty ? null : el("div", { class: "ark-statistik" }, timeline(s),

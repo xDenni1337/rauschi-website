@@ -51,6 +51,8 @@ const isReply = (line) => /^Server received/i.test(line); // "Server received, B
 
 const splitLog = (text) => text.split("\n").filter((line) => line.trim() && !isReply(line.trim()));
 
+const TRIBE_TIME = /\bDay (\d+), (\d\d):(\d\d):\d\d/;
+
 // Eine Protokollzeile, je nach Server mit oder ohne Klammern und Zeit davor, zum Beispiel
 // Die Sprache hängt vom Server ab. Deutsch ist nur drin, soweit echte Zeilen vorlagen, der Rest steht in der Admin-Ansicht.
 //   [2026.12.22-22.26.31:465][465]2026.12.22_22.26.31: Den - Level 6 (Stamm von Den) wurde von eine/einen Dilophosaur - Level 125 () getötet!
@@ -59,15 +61,20 @@ export function parseLine(raw, now = Date.now()) {
   const m = clean(raw).match(/^(?:\[[^\]]*\]\s*)*(?:(\d{4})[.-](\d\d)[.-](\d\d)[_T -]+(\d\d)[.:](\d\d)[.:](\d\d)(?:[.:]\d+)?\s*:?\s*)?(.+)$/);
   if (!m) return null;
   const text = m[7].trim();
-  if (/\bDay \d+, \d\d:\d\d:\d\d/.test(text)) return null; // Stammesprotokoll, meldet dasselbe noch einmal
-
   // Die Uhr des Servers kann in einer anderen Zeitzone laufen, dann gilt die Uhrzeit der Abfrage
   const time = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6]);
   const at = new Date(!m[1] || time > now + 60000 || time < now - 48 * 3600000 ? now : time).toISOString();
   // Der Server gibt jede Zeile nur einmal heraus. Ohne Zeit unterscheidet die Abfrage gleiche Zeilen
   const base = { id: createHash("sha256").update(`${m[1] ? m.slice(1, 7).join("") : now} ${text}`).digest("hex").slice(0, 20), at };
 
-  let x = text.match(/^(.+) (joined|left) this ARK!$/);
+  // Das Stammesprotokoll meldet Tode und Zähmungen noch einmal, neu ist darin nur, was Dinos zerstören
+  //   Stamm fatcocs, ID 1191364899: Day 20, 13:37:20: Ichthyornis - Level 50 zerst?rte dein(e) 'Lagerfeuer (Verschlossen) '!)
+  let x = text.match(/: (.+) - Level (\d+) zerst\S{1,4}rte dein\(e\) '(.+?)(?: \([^()]*\))? *'!\)?$/);
+  if (TRIBE_TIME.test(text)) {
+    return x ? { ...base, kind: "wreck", name: null, killer: x[1].replace(/^.*\bDay \d+, [\d:]+: /, ""), killerLevel: Number(x[2]), item: x[3] } : null;
+  }
+
+  x = text.match(/^(.+) (joined|left) this ARK!$/);
   if (x) return { ...base, kind: x[2] === "joined" ? "join" : "leave", name: x[1] };
 
   x = text.match(/^(?:(.+) of )?Tribe (.*?) ?Tamed an? (.+) - Lvl (\d+) \(([^()]*)\)!$/) ?? null;
@@ -90,6 +97,19 @@ export function parseLine(raw, now = Date.now()) {
   x = text.match(new RegExp(String.raw`^(.+) - (?:Lvl|Level) (\d+)(?: \([^()]*\))?${ending}`));
   if (x) return { ...base, kind: "death", name: x[1], level: Number(x[2]), ...killer(x, 3) };
   return null;
+}
+
+// Uhrzeit im Spiel aus dem Stammesprotokoll oder einem Admin-Befehl, sonst null
+//   2026.12.27_11.49.33: AdminCmd: settimeofday 08:00 (Spielername: …)
+export function parseClock(raw, now = Date.now()) {
+  const m = clean(raw).match(/(\d{4})\.(\d\d)\.(\d\d)_(\d\d)\.(\d\d)\.(\d\d): (.+)$/);
+  if (!m) return null;
+  const at = Date.UTC(m[1], m[2] - 1, m[3], m[4], m[5], m[6]);
+  if (at > now + 60000 || at < now - 3600000) return null;
+  const tribe = m[7].match(TRIBE_TIME);
+  const time = tribe ? tribe.slice(2) : m[7].match(/^AdminCmd: settimeofday (\d\d?):(\d\d)/i)?.slice(1);
+  if (!time) return null;
+  return { day: tribe ? Number(tribe[1]) : null, clock: { at: Math.min(at, now), minute: Number(time[0]) * 60 + Number(time[1]) } };
 }
 
 // Mirko und Lukas sollen auch Mirco und Lucas sein
@@ -145,17 +165,20 @@ export function digest(data, plan, [playersText, logText], day = null, now = Dat
   const events = lines.map((line) => parseLine(line, now)).filter((e) => e && !data.seen.includes(e.id))
     .map((e) => ({ ...e, player: e.name === null ? null : who(e.name) }));
 
+  const time = lines.map((line) => parseClock(line, now)).findLast(Boolean);
+
   const counted = events.filter((e) => e.kind === "death" || e.kind === "tame");
   // Zähmungen ohne Namen gehören dem ganzen Stamm, sonst muss erst klar sein, wer das ist
   const known = counted.filter((e) => e.name === null || isMember(plan, e.player));
   const unknown = counted.filter((e) => e.name !== null && e.player === null);
-  const news = events.filter((e) => ["join", "leave", "dinodeath"].includes(e.kind) && e.player !== "none")
-    .map(({ id, at, kind, name, player, dino, species, killer }) => ({ id, at, kind, name, player, dino, species, killer }));
+  const news = events.filter((e) => ["join", "leave", "dinodeath", "wreck"].includes(e.kind) && e.player !== "none")
+    .map(({ id, at, kind, name, player, dino, species, killer, item }) => ({ id, at, kind, name, player, dino, species, killer, item }));
 
   return {
     known,
     changes: {
       status: "ok", okAt: now, names, online, ...dayChanges(data, day, now),
+      ...(time ? { clock: time.clock, ...(time.day ? { day: time.day, dayAt: now } : {}) } : {}),
       logReady: data.logReady || lines.length > 0,
       seen: [...data.seen, ...events.map((e) => e.id)].slice(-MAX_SEEN),
       pending: [...data.pending, ...unknown].slice(-MAX_PENDING),

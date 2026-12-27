@@ -36,6 +36,7 @@ export function evaluate(data, players, since, now) {
   const deaths = data.deaths.filter(inside).toSorted((a, b) => a.at - b.at);
   const tames = data.tames.filter(inside);
   const losses = data.losses.filter(inside);
+  const wrecks = (data.wrecks ?? []).filter(inside);
   const spans = data.sessions.filter((s) => s.to >= since).map((s) => ({ ...s, from: Math.max(s.from, since) }));
 
   const rows = players.map((p) => {
@@ -76,7 +77,7 @@ export function evaluate(data, players, since, now) {
 
   const pairs = rows.flatMap((r) => r.deaths.slice(1).map((d, i) => ({ by: r.player.id, gap: d.at - r.deaths[i].at })));
   return {
-    rows, deaths, tames, losses, hours, peak, from, to: last,
+    rows, deaths, tames, losses, wrecks, hours, peak, from, to: last,
     time: rows.reduce((sum, r) => sum + r.time, 0),
     killers: ranking(deaths, (d) => d.killer),
     records: {
@@ -84,6 +85,7 @@ export function evaluate(data, players, since, now) {
       survivor: max(rows, (r) => r.longest),
       fastest: pairs.toSorted((a, b) => a.gap - b.gap)[0] ?? null,
       worstHour: max(hours, (h) => h.deaths.length),
+      vandal: ranking(wrecks, (w) => w.killer)[0] ?? null,
       tame: max(tames, (t) => t.level ?? 0),
     },
   };
