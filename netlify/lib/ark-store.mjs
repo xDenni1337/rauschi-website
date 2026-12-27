@@ -1,5 +1,6 @@
 // Gemeinsamer Speicher des ARK-Plans für /api/ark und /api/admin/ark.
-// Netlify Blobs, Store "ark": Schlüssel "aufgaben" = Plan, "server" = Stand des Spielservers, "zugang" = Zugangscode.
+// Netlify Blobs, Store "ark": Schlüssel "aufgaben" = Plan, "server" = Stand des Spielservers, "zugang" = Zugangscode,
+// "zeiten" und "log-…" siehe ark-verlauf.mjs.
 import { getStore } from "@netlify/blobs";
 import { json } from "./auth.mjs";
 
@@ -66,7 +67,7 @@ export async function load(key = "aufgaben") {
   const entry = await store().getWithMetadata(key, { type: "json" });
   // Der lokale Emulator von "netlify dev" liefert kein ETag, dort wird ohne Bedingung gespeichert
   const condition = !entry ? { onlyIfNew: true } : entry.etag ? { onlyIfMatch: entry.etag } : {};
-  return { data: { ...EMPTY[key], ...entry?.data }, condition };
+  return { data: { ...(EMPTY[key] ?? { rev: 0 }), ...entry?.data }, condition };
 }
 
 // Speichert nur, wenn sich seit dem Lesen nichts geändert hat. Ergebnis: null oder der neue Stand
@@ -87,6 +88,8 @@ export async function update(change, key = "aufgaben") {
   }
   throw new HttpError(503, "Gerade ist viel los, bitte nochmal versuchen.");
 }
+
+export const storedKeys = async (prefix) => (await store().list({ prefix })).blobs.map((b) => b.key);
 
 export const isMember = (data, id) => data.members.some((m) => m.id === id);
 

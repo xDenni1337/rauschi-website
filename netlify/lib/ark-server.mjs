@@ -1,13 +1,15 @@
 // Verbindet den Plan mit dem ARK-Server: Wer ist online, wer ist gestorben, wer hat was gezähmt?
 // Braucht die Netlify-Variablen ARK_RCON_HOST, ARK_RCON_PORT und ARK_RCON_PASSWORD (Admin-Passwort).
-// Gefragt wird nur, solange jemand die Seite offen hat, und höchstens alle CHECK_MS.
+// Gefragt wird höchstens alle CHECK_MS, solange jemand die Seite offen hat, sonst jede Minute (ark-sammeln.mjs).
 import { createHash } from "node:crypto";
 import { HttpError, isMember, load, save, update } from "./ark-store.mjs";
 import { rcon } from "./rcon.mjs";
 import { queryRules } from "./steam-query.mjs";
+import { keepLines, keepOnline } from "./ark-verlauf.mjs";
 
 const CHECK_MS = 9000;
 const RETRY_MS = 60000; // nach einem Fehler seltener fragen
+const IDLE_MS = 5 * 60000 - 10000; // ohne offene Seite und ohne Spieler reicht das, spart Netlify-Credits
 const MAX_SEEN = 400; // der Server hält höchstens 100 Zeilen auf einmal bereit
 const MAX_NEWS = 30;
 const MAX_LINES = 30;
@@ -43,7 +45,11 @@ export function parsePlayers(text) {
 }
 
 const clean = (line) => line.replace(/<[^>]*>/g, "").trim();
+// Beim Freischalten von Cheats steht das Admin-Passwort in der Zeile
+const shown = (line) => clean(line).replace(/(enablecheats)\b.*/i, "$1 …").slice(0, 500);
 const isReply = (line) => /^Server received/i.test(line); // "Server received, But no response!!"
+
+const splitLog = (text) => text.split("\n").filter((line) => line.trim() && !isReply(line.trim()));
 
 // Eine Protokollzeile, je nach Server mit oder ohne Klammern und Zeit davor, zum Beispiel
 // Die Sprache hängt vom Server ab. Deutsch ist nur drin, soweit echte Zeilen vorlagen, der Rest steht in der Admin-Ansicht.
@@ -125,16 +131,13 @@ export function digest(data, plan, [playersText, logText], day = null, now = Dat
     return names[key].player;
   };
 
-  // Für die Fehlersuche in der Admin-Ansicht. Beim Freischalten von Cheats steht das Admin-Passwort in der Zeile
-  const shown = (line) => clean(line).replace(/(enablecheats)\b.*/i, "$1 …").slice(0, 300);
-
   const online = parsePlayers(playersText).map((name) => ({
     name,
     player: who(name),
     since: data.online.find((x) => x.name === name)?.since ?? new Date(now).toISOString(),
   }));
 
-  const lines = logText.split("\n").filter((line) => line.trim() && !isReply(line.trim()));
+  const lines = splitLog(logText);
   const events = lines.map((line) => parseLine(line, now)).filter((e) => e && !data.seen.includes(e.id))
     .map((e) => ({ ...e, player: e.name === null ? null : who(e.name) }));
 
@@ -175,11 +178,26 @@ export async function checkServer() {
     await update(() => ({ status: err.code ?? "closed", online: [] }), "server");
     return;
   }
+  await keep(replies, Date.now()).catch((err) => console.error("Verlauf:", err));
   // Erst in den Plan, dann als gelesen markieren: Bricht es dazwischen ab, geht nichts verloren
   const plan = (await load()).data;
   const { known } = digest((await load("server")).data, plan, replies);
   if (known.length) await update(record(known));
   await update((data) => digest(data, plan, replies, day).changes, "server");
+}
+
+// Zuerst die Rohdaten sichern: Was danach schiefgeht, lässt sich daraus nachrechnen
+async function keep([playersText, logText], now) {
+  const lines = splitLog(logText);
+  const joins = new Map(lines.map((line) => parseLine(line, now)).filter((e) => e?.kind === "join").map((e) => [e.name, Date.parse(e.at)]));
+  await Promise.all([keepLines(lines.map(shown), now), keepOnline(parsePlayers(playersText), now, joins)]);
+}
+
+// Regelmäßige Abfrage ohne offene Seite
+export async function collect() {
+  const { status, online, checkedAt } = (await load("server")).data;
+  if (status === "ok" && !online.length && Date.now() - checkedAt < IDLE_MS) return;
+  await checkServer();
 }
 
 // Jemand hat im Spiel auf die Uhr geschaut
