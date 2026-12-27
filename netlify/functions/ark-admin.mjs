@@ -13,7 +13,7 @@ import { ROLES } from "../../assets/js/ark-plan.mjs";
 import { randomUUID } from "node:crypto";
 import { setCode } from "../lib/ark-access.mjs";
 import { askServer, assignName, matchNames, serverConfig, setAliases } from "../lib/ark-server.mjs";
-import { logDays, readDay, readSessions } from "../lib/ark-verlauf.mjs";
+import { protocol } from "../lib/ark-verlauf.mjs";
 import { HttpError, MAX_MEMBERS, failure, isMember, load, update } from "../lib/ark-store.mjs";
 import { isAdmin, json, unauthorized } from "../lib/auth.mjs";
 
@@ -148,25 +148,11 @@ async function test() {
   }
 }
 
-async function download() {
-  const [days, sessions] = await Promise.all([logDays(), readSessions()]);
-  const lines = (await Promise.all(days.map(readDay))).flat();
-  const iso = (ms) => new Date(ms).toISOString();
-  const text = [
-    "# Protokoll: Zeit der Abfrage (UTC), Zeile des Servers", ...lines.map((l) => `${l.at}\t${l.text}`),
-    "", "# Online: von, bis (UTC), Name", ...sessions.map((s) => `${iso(s.from)}\t${iso(s.to)}\t${s.name}`), "",
-  ].join("\n");
-  return new Response(text, { headers: {
-    "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store",
-    "Content-Disposition": 'attachment; filename="ark-protokoll.txt"',
-  } });
-}
-
 export default async (req) => {
   if (!isAdmin(req)) return unauthorized();
   try {
     const params = new URL(req.url).searchParams;
-    if (req.method === "GET") return params.has("log") ? await download() : await overview();
+    if (req.method === "GET") return params.has("log") ? await protocol() : await overview();
     const member = params.get("member");
     if (req.method === "POST" && member === null) return await test();
     if (member === null ? req.method !== "PUT" : !["POST", "PATCH", "DELETE"].includes(req.method)) {
