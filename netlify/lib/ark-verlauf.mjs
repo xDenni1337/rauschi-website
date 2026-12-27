@@ -35,3 +35,20 @@ export async function keepOnline(online, now, joins) {
 export const logDays = async () => (await storedKeys(PREFIX)).map((key) => key.slice(PREFIX.length)).sort();
 export const readDay = async (day) => (await load(PREFIX + day)).data.lines ?? [];
 export const readSessions = async () => (await load("zeiten")).data.sessions ?? [];
+
+// Alles Gesammelte als Textdatei
+export async function protocol() {
+  const [days, sessions, server] = await Promise.all([logDays(), readSessions(), load("server")]);
+  const lines = (await Promise.all(days.map(readDay))).flat();
+  const iso = (ms) => new Date(ms).toISOString();
+  const { status, checkedAt } = server.data;
+  const text = [
+    `# Stand: letzte Abfrage ${iso(checkedAt)}, ${status}`,
+    "# Protokoll: Zeit der Abfrage (UTC), Zeile des Servers", ...lines.map((l) => `${l.at}\t${l.text}`),
+    "", "# Online: von, bis (UTC), Name", ...sessions.map((s) => `${iso(s.from)}\t${iso(s.to)}\t${s.name}`), "",
+  ].join("\n");
+  return new Response(text, { headers: {
+    "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store",
+    "Content-Disposition": 'attachment; filename="ark-protokoll.txt"',
+  } });
+}
