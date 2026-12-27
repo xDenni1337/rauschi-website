@@ -1279,7 +1279,7 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
       r.fastest && ["Schnellster Doppel-Tod", nameOf(r.fastest.by), `${duration(r.fastest.gap)} zwischen zwei Toden`],
       r.strongest && ["Stärkster Gegner", withLevel(r.strongest.killer, r.strongest.killerLevel), `hat ${nameOf(r.strongest.by)} erwischt`],
       r.worstHour && ["Schlimmste Stunde", `${dateTime(r.worstHour.at)} Uhr`, `${r.worstHour.deaths.length} ${r.worstHour.deaths.length === 1 ? "Tod" : "Tode"}`],
-      r.tame && ["Stärkster Dino", withLevel(r.tame.species, r.tame.level), `von ${nameOf(r.tame.by)}`],
+      r.tame && ["Stärkster Dino", withLevel(r.tame.species, r.tame.level), r.tame.by ? `von ${nameOf(r.tame.by)}` : "gezähmt"],
     ].filter(Boolean);
     return el("section", { class: "card" },
       el("h2", { class: "ark-col-title" }, "Rekorde"),
@@ -1324,7 +1324,7 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
       empty ? el("p", { class: "ark-empty muted" }, "In diesem Zeitraum war noch niemand auf dem Server.") : null,
       empty ? null : el("div", { class: "ark-statistik" }, timeline(s),
         el("div", { class: "ark-statistik-spalte" }, hourChart(s), recordCard(s)), killerCard(s), playerTable(s)),
-      s.unknown.length ? el("p", { class: "muted" }, `Noch niemandem zugeordnet: ${s.unknown.join(", ")}. Das geht in der Admin-Ansicht.`) : null,
+      stats.unknown.length ? el("p", { class: "muted" }, `Noch niemandem zugeordnet und deshalb nicht mitgezählt: ${stats.unknown.join(", ")}. Das Zuordnen geht in der Admin-Ansicht.`) : null,
       el("p", { class: "muted" }, `Aus ${stats.lines} Protokollzeilen des Servers. „Heute“ beginnt um 6 Uhr früh. Online-Zeiten werden seit dem 27.12. gesammelt.`),
     ];
   }

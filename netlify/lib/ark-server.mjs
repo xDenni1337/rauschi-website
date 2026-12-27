@@ -75,10 +75,13 @@ export function parseLine(raw, now = Date.now()) {
   x = text.match(/^(.+) Tamed an? (.+) - Lvl (\d+) \(([^()]*)\)!$/);
   if (x) return { ...base, kind: "tame", name: x[1], species: (x[4] || x[2]).replace(/^Baby /, ""), level: Number(x[3]) };
 
-  x = text.match(/^(.+) ist diesem ARK beigetreten!$/);
-  if (x) return { ...base, kind: "join", name: x[1] };
+  x = text.match(/^(.+) (ist diesem ARK beigetreten|hat diesen ARK verlassen)!$/);
+  if (x) return { ...base, kind: x[2].startsWith("ist") ? "join" : "leave", name: x[1] };
 
-  // Das ö ist absichtlich offen gelassen, falls es verstümmelt ankommt
+  // Umlaute kommen vom Server als Fragezeichen an, deshalb sind sie hier offen gelassen
+  // Mimo von Stamm  hat eine/einen Dilophosaur - Level 104 (Dilophosaur) gez?hmt!
+  x = text.match(/^(?:(.+) von )?Stamm (?:.*? )?hat eine\/einen (.+) - Level (\d+) \(([^()]*)\) gez\S{1,4}hmt!$/);
+  if (x) return { ...base, kind: "tame", name: x[1] ?? null, species: x[4] || x[2], level: Number(x[3]) };
   const ending = String.raw`(?: was killed(?: by (?:an? )?(.+?)(?: - Lvl (\d+).*)?)?| wurde(?: von (?:eine/einen )?(.+?)(?: - Level (\d+).*)?)? get\S{1,4}tet)!$`;
   const killer = (y, i) => ({ killer: y[i] ?? y[i + 2] ?? null, killerLevel: Number(y[i + 1] ?? y[i + 3]) || null });
   // Dinos haben zwei Klammern: Art und Stamm
