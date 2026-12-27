@@ -710,3 +710,43 @@ button.ark-player:hover, .ark-player.is-me{ background: #14302a; }
 .ark-boss-art{ height: min(34vh, 60vw); max-width: 90vw; overflow: visible; filter: drop-shadow(0 0 26px rgba(255, 90, 50, .75)); }
 @keyframes ark-ausblenden{ 0%{ opacity: 0; } 4%, 88%{ opacity: 1; } 100%{ opacity: 0; } }
 @keyframes ark-kratzen{ from{ clip-path: inset(0 0 100% 0); } to{ clip-path: inset(0 0 0 0); } }
+
+/* ---------- Statistik ---------- */
+.ark-kacheln{ display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 18px 0; }
+.ark-kachel{ display: grid; gap: 2px; align-content: start; margin: 0; padding: 16px 18px; }
+.ark-kachel strong{ font-size: 24px; line-height: 1.15; }
+.ark-kachel span{ font-size: 14px; }
+.ark-statistik{ display: grid; gap: 18px; margin-bottom: 18px; }
+.ark-statistik-spalte{ display: grid; gap: 18px; align-content: start; min-width: 0; }
+.ark-statistik .card{ min-width: 0; margin: 0; }
+@media (min-width: 860px){
+  .ark-statistik{ grid-template-columns: 1fr 1fr; }
+  .ark-stat-wide{ grid-column: 1 / -1; }
+}
+
+.ark-zeit{ display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px 14px; margin-top: 16px; }
+.ark-zeit-name{ display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.ark-zeit-bahn{ position: relative; height: 44px; border-radius: 6px; background: var(--soft); }
+.ark-zeit button, .ark-stunden button{ padding: 0; border: 0; cursor: default; }
+.ark-zeit-balken{ position: absolute; bottom: 5px; height: 12px; min-width: 4px; border-radius: 4px; }
+.ark-zeit .ark-zeit-tod{ position: absolute; top: 0; width: 24px; height: 27px; margin-left: -12px; background: none; color: var(--text); font-size: 20px; line-height: 27px; }
+.ark-zeit-achse{ display: flex; justify-content: space-between; gap: 10px; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+.ark-stunden{ display: flex; gap: 2px; height: 150px; margin: 16px 0 6px; border-bottom: 1px solid var(--border); }
+.ark-stunden button{ display: flex; flex: 1; align-items: flex-end; justify-content: center; min-width: 0; background: none; }
+.ark-stunden button:hover, .ark-stunden button:focus-visible{ background: var(--soft); }
+.ark-stunden span{ width: 100%; max-width: 44px; border-radius: 4px 4px 0 0; background: var(--p1); }
+
+.ark-taeter{ margin: 8px 0 0; padding: 0; list-style: none; }
+.ark-taeter li{ display: grid; grid-template-columns: 1fr auto; gap: 0 12px; margin: 0; padding: 8px 0; }
+.ark-taeter li > div:first-child{ display: grid; }
+.ark-taeter .muted{ font-size: 14px; }
+.ark-taeter .ark-bar{ grid-column: 1 / -1; margin-top: 6px; }
+.ark-rekorde{ display: grid; gap: 14px; margin: 14px 0 0; }
+.ark-rekorde dt{ font-size: 14px; }
+.ark-rekorde dd{ display: grid; margin: 0; }
+.ark-rekorde dd .muted{ font-size: 14px; }
+.ark-rekorde strong{ font-size: 18px; }
+
+.ark-tip{ position: fixed; z-index: 40; width: max-content; max-width: min(320px, calc(100vw - 16px)); margin: 0; padding: 7px 12px; border-radius: 8px; background: #16181d; color: #fff; font-size: 14px; pointer-events: none; transform: translate(-50%, -100%); }
+.ark-tip:empty{ visibility: hidden; }

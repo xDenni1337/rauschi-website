@@ -12,6 +12,7 @@ import { moving, setMoving } from "./ark-bewegung.mjs";
 import { celebrate, playChime, playDeath, playRoar, unlockSound } from "./ark-feier.mjs";
 import { pop, shake, showScene, sparks } from "./ark-effekte.mjs";
 import { createIsland } from "./ark-insel.mjs";
+import { dayStart, duration, evaluate } from "./ark-statistik.mjs";
 import { BOSS_OF, animal, bossPaths } from "./ark-tiere.mjs";
 import { gameMinute, showTime } from "./ark-uhr.mjs";
 
@@ -20,8 +21,9 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
   const KEY = "ark_player";
   const SOUND_KEY = "ark_sound";
   const ZEN_KEY = "ark_fokus";
-  const TABS = ["plan", "team", "boss", "dinos", "ruhm", "quests", "extra", "hilfe"];
+  const TABS = ["plan", "team", "boss", "dinos", "ruhm", "statistik", "quests", "extra", "hilfe"];
   const POLL_MS = 10000;
+  const STATS_MS = 60000;
   // So lange nach dem Abschluss startet die Feier. Bis dahin haben alle den neuen Stand geladen.
   const PARTY_DELAY_MS = 12000;
   const $ = (id) => document.getElementById(id);
@@ -50,6 +52,9 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
   let tickerStep = 0;
   let boss = null; // angesehener Boss im Boss-Check, null = der nächste
   let editDino = null; // id des Dinos, der gerade geändert wird
+  let stats = null; // Antwort von /api/ark?stats, nur geladen, solange der Bereich offen ist
+  let statsAt = 0;
+  let statsAll = false; // ganzer Zeitraum statt nur heute
   let badges = null; // schon bekannte Erfolge
   const rung = new Set(); // Timer, die schon gemeldet wurden
   const partied = new Set(); // Meilensteine, die schon gefeiert wurden
@@ -311,6 +316,7 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
       }
       if (kickedOut) say("Du bist gerade nicht mehr im Plan dabei. Meld dich bei Denni, wenn du wieder rein möchtest.", true);
       else if (first || status.classList.contains("is-error")) prompt();
+      loadStats();
     } catch (e) {
       say(state ? "Keine Verbindung. Ich versuche es gleich wieder." : "Der Plan konnte nicht geladen werden. Ich versuche es gleich wieder.", true);
     }
@@ -1200,6 +1206,144 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
     ];
   }
 
+  // ---------- Statistik ----------
+  async function loadStats() {
+    if (tab !== "statistik" || locked || document.hidden || Date.now() - statsAt < STATS_MS) return;
+    statsAt = Date.now();
+    try {
+      stats = await request("GET", { stats: "" });
+    } catch (err) {
+      statsAt = 0; // beim nächsten Abfragen noch einmal
+      if (!stats) $("tab-statistik").replaceChildren(el("p", { class: "muted" }, "Die Statistik lässt sich gerade nicht laden. Gleich kommt ein neuer Versuch."));
+      return;
+    }
+    if (tab === "statistik") render();
+  }
+
+  const clockTime = (ms) => new Date(ms).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+  const dateTime = (ms) => `${new Date(ms).toLocaleDateString("de-DE", { weekday: "short" })} ${clockTime(ms)}`;
+  const withLevel = (name, level) => (level ? `${name}, Level ${level}` : name);
+
+  // Zeitstrahl: Balken = online, Striche = Tode
+  function timeline(s) {
+    const span = Math.max(s.to - s.from, 60000);
+    const left = (at) => `${((at - s.from) / span) * 100}%`;
+    const label = span > 20 * 3600000 ? dateTime : clockTime;
+    return el("section", { class: "card ark-stat-wide" },
+      el("h2", { class: "ark-col-title" }, "Wer war wann online?"),
+      el("p", { class: "muted" }, "Balken: auf dem Server. Totenkopf: gestorben. Fahr darüber oder tipp darauf für Einzelheiten."),
+      el("div", { class: "ark-zeit" },
+        ...s.rows.flatMap((r) => [
+          el("span", { class: "ark-zeit-name" }, avatar(r.player), el("span", {}, r.player.name)),
+          el("div", { class: "ark-zeit-bahn" },
+            ...r.online.map((o) => el("button", {
+              type: "button", class: "ark-zeit-balken", style: `left:${left(o.from)};width:${((o.to - o.from) / span) * 100}%`,
+              data: { color: r.player.color, tip: `${r.player.name}: ${label(o.from)} bis ${label(o.to)}, ${duration(o.to - o.from)}` },
+            })),
+            ...r.deaths.map((d) => el("button", {
+              type: "button", class: "ark-zeit-tod", style: `left:${left(d.at)}`,
+              data: { tip: `${r.player.name}, ${label(d.at)}: ${d.killer ? `getötet von ${withLevel(d.killer, d.killerLevel)}` : causeName(d)}` },
+            }, "☠"))),
+        ]),
+        el("span"),
+        el("div", { class: "ark-zeit-achse muted" }, ...[s.from, s.from + span / 2, s.from + span].map((at) => el("span", {}, label(at))))));
+  }
+
+  function hourChart(s) {
+    const top = Math.max(1, ...s.hours.map((h) => h.deaths.length));
+    return el("section", { class: "card" },
+      el("h2", { class: "ark-col-title" }, "Tode pro Stunde"),
+      el("div", { class: "ark-stunden" }, ...s.hours.map((h) => {
+        const by = s.rows.map((r) => [r.player.name, h.deaths.filter((d) => d.by === r.player.id).length]).filter(([, n]) => n);
+        return el("button", { type: "button", data: { tip: `${dateTime(h.at)} Uhr: ${by.length ? by.map(([name, n]) => `${name} ${n}`).join(", ") : "niemand gestorben"}` } },
+          el("span", { style: `height:${(h.deaths.length / top) * 100}%` }));
+      })),
+      el("div", { class: "ark-zeit-achse muted" }, el("span", {}, dateTime(s.hours[0].at)), el("span", {}, `höchstens ${top} in einer Stunde`), el("span", {}, dateTime(s.hours.at(-1).at))));
+  }
+
+  function killerCard(s) {
+    const top = s.killers.slice(0, 8);
+    return el("section", { class: "card" },
+      el("h2", { class: "ark-col-title" }, "Die gefährlichsten Gegner"),
+      top.length ? el("ol", { class: "ark-taeter" }, ...top.map((k) => {
+        const level = Math.max(0, ...k.items.map((d) => d.killerLevel ?? 0));
+        const victims = [...new Set(k.items.map((d) => nameOf(d.by)))].join(", ");
+        return el("li", {}, el("div", {}, el("strong", {}, k.name), el("span", { class: "muted" }, `${level ? `bis Level ${level} · ` : ""}${victims}`)),
+          el("strong", {}, String(k.n)), bar({ done: k.n, total: top[0].n }, `taeter-${k.name}`));
+      })) : el("p", { class: "ark-empty muted" }, "Noch hat euch niemand erwischt."));
+  }
+
+  function recordCard({ records: r }) {
+    const items = [
+      r.survivor && ["Längste Zeit am Leben", nameOf(r.survivor.player.id), `${duration(r.survivor.longest)} gespielt ohne Tod`],
+      r.fastest && ["Schnellster Doppel-Tod", nameOf(r.fastest.by), `${duration(r.fastest.gap)} zwischen zwei Toden`],
+      r.strongest && ["Stärkster Gegner", withLevel(r.strongest.killer, r.strongest.killerLevel), `hat ${nameOf(r.strongest.by)} erwischt`],
+      r.worstHour && ["Schlimmste Stunde", `${dateTime(r.worstHour.at)} Uhr`, `${r.worstHour.deaths.length} ${r.worstHour.deaths.length === 1 ? "Tod" : "Tode"}`],
+      r.tame && ["Stärkster Dino", withLevel(r.tame.species, r.tame.level), `von ${nameOf(r.tame.by)}`],
+    ].filter(Boolean);
+    return el("section", { class: "card" },
+      el("h2", { class: "ark-col-title" }, "Rekorde"),
+      items.length ? el("dl", { class: "ark-rekorde" }, ...items.map(([title, main, sub]) =>
+        el("div", {}, el("dt", { class: "muted" }, title), el("dd", {}, el("strong", {}, main), el("span", { class: "muted" }, sub)))))
+        : el("p", { class: "ark-empty muted" }, "Noch keine Rekorde."));
+  }
+
+  function playerTable(s) {
+    const heads = ["", "Spielzeit", "Tode", "Tode pro Stunde", "Längste Zeit am Leben", "Höchstes Level beim Tod", "Stirbt am liebsten an", "Dinos"];
+    return el("section", { class: "card ark-stat-wide" },
+      el("h2", { class: "ark-col-title" }, "Alle im Vergleich"),
+      el("div", { class: "ark-table" }, el("table", {},
+        el("thead", {}, el("tr", {}, ...heads.map((h) => el("th", { scope: "col" }, h)))),
+        el("tbody", {}, ...s.rows.toSorted((a, b) => b.time - a.time).map((r) => el("tr", {},
+          el("th", { scope: "row" }, el("span", { class: "ark-zeit-name" }, avatar(r.player), r.player.name)),
+          ...[
+            r.time ? duration(r.time) : "–", r.deaths.length, r.perHour === null ? "–" : r.perHour.toLocaleString("de-DE", { maximumFractionDigits: 1 }),
+            r.longest ? duration(r.longest) : "–", r.level ?? "–", r.nemesis ? `${r.nemesis.name} (${r.nemesis.n})` : "–", r.tames,
+          ].map((x) => el("td", {}, String(x)))))))));
+  }
+
+  function statsTab() {
+    if (!stats) return [el("p", { class: "muted" }, "Statistik wird geladen …")];
+    const now = Date.now() + clock;
+    const s = evaluate(stats, state.players, statsAll ? 0 : dayStart(now), now);
+    const choice = (all, text) => el("button", {
+      type: "button", class: "ark-chip", "aria-pressed": String(statsAll === all), data: { focus: `stat-${all}` },
+      onclick: () => { statsAll = all; render(); },
+    }, text);
+    const tile = (value, text) => el("div", { class: "card ark-kachel" }, el("strong", {}, String(value)), el("span", { class: "muted" }, text));
+    const empty = !s.hours.length;
+    return [
+      el("div", { class: "ark-chips" }, choice(false, "Heute"), choice(true, "Gesamt")),
+      el("div", { class: "ark-kacheln" },
+        tile(s.deaths.length, "Tode"),
+        tile(s.time ? duration(s.time) : "–", "Spielzeit zusammen"),
+        tile(s.peak, "gleichzeitig online, höchstens"),
+        tile(s.tames.length, "Dinos dazugekommen"),
+        tile(s.losses.length, "Dinos verloren"),
+        state.server?.day ? tile(state.server.day, "Tag auf der Insel") : ""),
+      empty ? el("p", { class: "ark-empty muted" }, "In diesem Zeitraum war noch niemand auf dem Server.") : null,
+      empty ? null : el("div", { class: "ark-statistik" }, timeline(s),
+        el("div", { class: "ark-statistik-spalte" }, hourChart(s), recordCard(s)), killerCard(s), playerTable(s)),
+      s.unknown.length ? el("p", { class: "muted" }, `Noch niemandem zugeordnet: ${s.unknown.join(", ")}. Das geht in der Admin-Ansicht.`) : null,
+      el("p", { class: "muted" }, `Aus ${stats.lines} Protokollzeilen des Servers. „Heute“ beginnt um 6 Uhr früh. Online-Zeiten werden seit dem 27.12. gesammelt.`),
+    ];
+  }
+
+  // Ein Hinweis für alle Diagramme, per Maus, Finger und Tastatur
+  function showTip(e) {
+    const tip = $("arkTip");
+    const mark = e.target.closest("[data-tip]");
+    tip.textContent = mark?.dataset.tip ?? "";
+    if (!mark) return;
+    const box = mark.getBoundingClientRect();
+    const x = Math.min(Math.max(box.left + box.width / 2, tip.offsetWidth / 2 + 8), document.documentElement.clientWidth - tip.offsetWidth / 2 - 8);
+    tip.style.left = `${x}px`;
+    tip.style.top = `${box.top - 8}px`;
+  }
+  for (const type of ["pointerover", "focusin", "click"]) $("tab-statistik").addEventListener(type, showTip);
+  $("tab-statistik").addEventListener("pointerleave", showTip);
+  addEventListener("scroll", () => { $("arkTip").textContent = ""; }, { passive: true });
+
   // ---------- Fokus-Modus, Beamer, Ton ----------
   const remember = (key, on) => { try { on ? localStorage.setItem(key, "an") : localStorage.removeItem(key); } catch (e) {} };
 
@@ -1456,6 +1600,7 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
     $("tab-team").replaceChildren(...(tab === "team" ? teamTab() : []).filter(Boolean));
     $("tab-quests").replaceChildren(...(tab === "quests" ? questsTab() : []));
     $("tab-boss").replaceChildren(...(tab === "boss" ? bossTab() : []));
+    $("tab-statistik").replaceChildren(...(tab === "statistik" ? statsTab() : []).filter(Boolean));
     $("tab-ruhm").replaceChildren(...(tab === "ruhm" ? ruhmTab() : []));
     renderDinos();
     renderBoard();
@@ -1508,7 +1653,9 @@ import { gameMinute, showTime } from "./ark-uhr.mjs";
     const next = e.target.closest("[data-tab]")?.dataset.tab;
     if (!next) return;
     tab = next;
+    $("arkTip").textContent = "";
     render();
+    loadStats();
   });
 
   form.addEventListener("submit", (e) => {
