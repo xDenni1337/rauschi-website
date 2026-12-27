@@ -5,11 +5,13 @@ import { createHash } from "node:crypto";
 import { HttpError, isMember, load, save, update } from "./ark-store.mjs";
 import { rcon } from "./rcon.mjs";
 import { queryRules } from "./steam-query.mjs";
-import { keepLines, keepOnline } from "./ark-verlauf.mjs";
+import { keepLines, keepOnline, logDays, readDay } from "./ark-verlauf.mjs";
 
 const CHECK_MS = 9000;
 const RETRY_MS = 60000; // nach einem Fehler seltener fragen
 const IDLE_MS = 5 * 60000 - 10000; // ohne offene Seite und ohne Spieler reicht das, spart Netlify-Credits
+// Erhöhen, wenn parseLine() neue Tode oder Zähmungen versteht: Dann wird das gesammelte Protokoll einmal nachgelesen
+const PARSER = 1;
 const MAX_SEEN = 400; // der Server hält höchstens 100 Zeilen auf einmal bereit
 const MAX_NEWS = 30;
 const MAX_LINES = 30;
@@ -87,9 +89,9 @@ export function parseLine(raw, now = Date.now()) {
 
   // Umlaute kommen vom Server als Fragezeichen an, deshalb sind sie hier offen gelassen
   // Mimo von Stamm  hat eine/einen Dilophosaur - Level 104 (Dilophosaur) gez?hmt!
-  x = text.match(/^(?:(.+) von )?Stamm (?:.*? )?hat eine\/einen (.+) - Level (\d+) \(([^()]*)\) gez\S{1,4}hmt!$/);
+  x = text.match(/^(?:(.+) von )?Stamm (?:.*? )?hat ein(?:e\/einen)? (.+) - Level (\d+) \(([^()]*)\) gez\S{1,4}hmt!$/);
   if (x) return { ...base, kind: "tame", name: x[1] ?? null, species: x[4] || x[2], level: Number(x[3]) };
-  const ending = String.raw`(?: was killed(?: by (?:an? )?(.+?)(?: - Lvl (\d+).*)?)?| wurde(?: von (?:eine/einen )?(.+?)(?: - Level (\d+).*)?)? get\S{1,4}tet)!$`;
+  const ending = String.raw`(?: was killed(?: by (?:an? )?(.+?)(?: - Lvl (\d+).*)?)?| wurde(?: von (?:ein(?:e/einen)? )?(.+?)(?: - Level (\d+).*)?)? get\S{1,4}tet)!(?: \[KillerSID: \d+\])?$`;
   const killer = (y, i) => ({ killer: y[i] ?? y[i + 2] ?? null, killerLevel: Number(y[i + 1] ?? y[i + 3]) || null });
   // Dinos haben zwei Klammern: Art und Stamm
   x = text.match(new RegExp(String.raw`^(.+) - (?:Lvl|Level) (\d+) \(([^()]+)\) \([^()]*\)${ending}`));
@@ -144,7 +146,8 @@ function dayChanges(data, day, now) {
   return { day, dayAt: now, ...(midnight ? { clock: { at: Math.round((now + data.dayAt) / 2), minute: 0 } } : {}) };
 }
 
-export function digest(data, plan, [playersText, logText], day = null, now = Date.now()) {
+// missed: Einträge aus dem gesammelten Protokoll, falls parseLine() sie früher noch nicht kannte
+export function digest(data, plan, [playersText, logText], day = null, now = Date.now(), missed = []) {
   const names = { ...data.names };
   const who = (name) => {
     const key = name.toLowerCase();
@@ -162,12 +165,14 @@ export function digest(data, plan, [playersText, logText], day = null, now = Dat
   }));
 
   const lines = splitLog(logText);
-  const events = lines.map((line) => parseLine(line, now)).filter((e) => e && !data.seen.includes(e.id))
-    .map((e) => ({ ...e, player: e.name === null ? null : who(e.name) }));
+  const isNew = (e) => e && !data.seen.includes(e.id);
+  const withPlayer = (e) => ({ ...e, player: e.name === null ? null : who(e.name) });
+  const events = lines.map((line) => parseLine(line, now)).filter(isNew).map(withPlayer);
+  const late = missed.filter((e) => isNew(e) && !events.some((x) => x.id === e.id)).map(withPlayer);
 
   const time = lines.map((line) => parseClock(line, now)).findLast(Boolean);
 
-  const counted = events.filter((e) => e.kind === "death" || e.kind === "tame");
+  const counted = [...late, ...events].filter((e) => e.kind === "death" || e.kind === "tame");
   // Zähmungen ohne Namen gehören dem ganzen Stamm, sonst muss erst klar sein, wer das ist
   const known = counted.filter((e) => e.name === null || isMember(plan, e.player));
   const unknown = counted.filter((e) => e.name !== null && e.player === null);
@@ -180,7 +185,8 @@ export function digest(data, plan, [playersText, logText], day = null, now = Dat
       status: "ok", okAt: now, names, online, ...dayChanges(data, day, now),
       ...(time ? { clock: time.clock, ...(time.day ? { day: time.day, dayAt: now } : {}) } : {}),
       logReady: data.logReady || lines.length > 0,
-      seen: [...data.seen, ...events.map((e) => e.id)].slice(-MAX_SEEN),
+      parser: PARSER,
+      seen: [...data.seen, ...[...late, ...events].map((e) => e.id)].slice(-MAX_SEEN),
       pending: [...data.pending, ...unknown].slice(-MAX_PENDING),
       news: [...data.news, ...news].slice(-MAX_NEWS),
       lines: [...data.lines, ...lines.map((line) => ({ at: new Date(now).toISOString(), text: shown(line), known: parseLine(line, now) !== null }))].slice(-MAX_LINES),
@@ -208,9 +214,16 @@ export async function checkServer() {
   await keep(replies, Date.now()).catch((err) => console.error("Verlauf:", err));
   // Erst in den Plan, dann als gelesen markieren: Bricht es dazwischen ab, geht nichts verloren
   const plan = (await load()).data;
-  const { known } = digest((await load("server")).data, plan, replies);
+  const missed = current.data.parser === PARSER ? [] : await collected();
+  const { known } = digest((await load("server")).data, plan, replies, null, Date.now(), missed);
   if (known.length) await update(record(known));
-  await update((data) => digest(data, plan, replies, day).changes, "server");
+  await update((data) => digest(data, plan, replies, day, Date.now(), missed).changes, "server");
+}
+
+// Alle Tode und Zähmungen aus dem gesammelten Protokoll
+async function collected() {
+  const lines = (await Promise.all((await logDays()).map(readDay))).flat();
+  return lines.map((line) => parseLine(line.text, Date.parse(line.at))).filter((e) => e?.kind === "death" || e?.kind === "tame");
 }
 
 // Zuerst die Rohdaten sichern: Was danach schiefgeht, lässt sich daraus nachrechnen

@@ -1,7 +1,7 @@
 // Uhrzeit im Spiel. Jede Zeile im Stammesprotokoll nennt sie, dazwischen rechnet der Plan weiter.
 // Ohne solche Zeilen hilft der Tageswechsel um Mitternacht oder das Stellen von Hand.
 // Gemessen auf Dino LAN am 27.12.2026: tagsüber 22 Spielminuten je Minute, ab etwa 20:25 Uhr 58.
-// Der Morgen ist noch nicht gemessen, 5:15 Uhr stammt aus
+// Der Morgen um 5:15 Uhr passt dazu und stammt aus
 // https://steamcommunity.com/app/346110/discussions/0/523890528710132265
 const DAWN = 5 * 60 + 15;
 const DUSK = 20 * 60 + 25;

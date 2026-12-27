@@ -54,7 +54,7 @@ const EMPTY_PLAN = {
 const EMPTY_SERVER = {
   rev: 0, checkedAt: 0, okAt: 0, status: "neu", logReady: false,
   online: [], names: {}, news: [], seen: [], pending: [], lines: [],
-  day: null, dayAt: 0, clock: null,
+  day: null, dayAt: 0, clock: null, parser: 0,
 };
 
 // siehe ark-access.mjs. code null = offen für alle, fails = falsche Versuche seit failsFrom (ms)
