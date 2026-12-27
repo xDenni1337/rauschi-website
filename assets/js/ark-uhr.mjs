@@ -1,17 +1,14 @@
-// Uhrzeit im Spiel. Der Server verrät nur den Tag, deshalb merkt sich der Plan einen bekannten
-// Zeitpunkt (Tageswechsel um Mitternacht oder von Hand gestellt) und rechnet von dort weiter.
-// Gemessen auf The Island: 5:15 bis 21:45 dauert 35 Minuten, die Nacht 15,5 Minuten.
-// Quelle: https://steamcommunity.com/app/346110/discussions/0/523890528710132265
+// Uhrzeit im Spiel. Jede Zeile im Stammesprotokoll nennt sie, dazwischen rechnet der Plan weiter.
+// Ohne solche Zeilen hilft der Tageswechsel um Mitternacht oder das Stellen von Hand.
+// Gemessen auf Dino LAN am 27.12.2026: tagsüber 22 Spielminuten je Minute, ab etwa 20:25 Uhr 58.
+// Der Morgen ist noch nicht gemessen, 5:15 Uhr stammt aus
+// https://steamcommunity.com/app/346110/discussions/0/523890528710132265
 const DAWN = 5 * 60 + 15;
-const DUSK = 21 * 60 + 45;
+const DUSK = 20 * 60 + 25;
 const DAY = 24 * 60;
-// Einstellungen auf Dino LAN (GPORTAL, Extended Settings, World)
-const DAY_CYCLE_SPEED = 1;
-const DAY_SPEED = 1;
-const NIGHT_SPEED = 2;
-// Spielminuten je echter Millisekunde
-const DAY_RATE = ((DUSK - DAWN) / (35 * 60000)) * DAY_SPEED * DAY_CYCLE_SPEED;
-const NIGHT_RATE = ((DAY - DUSK + DAWN) / (15.5 * 60000)) * NIGHT_SPEED * DAY_CYCLE_SPEED;
+// Spielminuten je echter Millisekunde. Gilt für NightTimeSpeedScale 2, alles andere 1 (GPORTAL, World)
+const DAY_RATE = 22 / 60000;
+const NIGHT_RATE = 58 / 60000;
 // Danach ist die Rechnung zu ungenau
 const VALID_MS = 3 * 60 * 60 * 1000;
 

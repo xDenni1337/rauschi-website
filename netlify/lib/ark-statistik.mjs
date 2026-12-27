@@ -32,6 +32,8 @@ export async function statistics() {
     ],
     losses: all.filter((e) => e.kind === "dinodeath")
       .map((e) => ({ at: Date.parse(e.at), dino: e.dino, species: e.species, level: e.level, killer: e.killer })),
+    wrecks: all.filter((e) => e.kind === "wreck")
+      .map((e) => ({ at: Date.parse(e.at), item: e.item, killer: e.killer, level: e.killerLevel })),
     sessions: sessions.filter((s) => !ignored(s.name)).map((s) => ({ by: player(s.name), name: s.name, from: s.from, to: s.to })),
     unknown: [...new Set([...sessions, ...all].map((x) => x.name).filter((name) => name && player(name) === null))],
     lines: lines.length,
