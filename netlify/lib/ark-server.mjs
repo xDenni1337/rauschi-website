@@ -79,12 +79,13 @@ export function parseLine(raw, now = Date.now()) {
   if (x) return { ...base, kind: "join", name: x[1] };
 
   // Das ö ist absichtlich offen gelassen, falls es verstümmelt ankommt
-  const ending = String.raw`(?: was killed(?: by (?:an? )?(.+?)(?: - Lvl \d+.*)?)?| wurde(?: von (?:eine/einen )?(.+?)(?: - Level \d+.*)?)? get\S{1,4}tet)!$`;
+  const ending = String.raw`(?: was killed(?: by (?:an? )?(.+?)(?: - Lvl (\d+).*)?)?| wurde(?: von (?:eine/einen )?(.+?)(?: - Level (\d+).*)?)? get\S{1,4}tet)!$`;
+  const killer = (y, i) => ({ killer: y[i] ?? y[i + 2] ?? null, killerLevel: Number(y[i + 1] ?? y[i + 3]) || null });
   // Dinos haben zwei Klammern: Art und Stamm
   x = text.match(new RegExp(String.raw`^(.+) - (?:Lvl|Level) (\d+) \(([^()]+)\) \([^()]*\)${ending}`));
-  if (x) return { ...base, kind: "dinodeath", name: null, dino: x[1], species: x[3], killer: x[4] ?? x[5] ?? null };
+  if (x) return { ...base, kind: "dinodeath", name: null, dino: x[1], level: Number(x[2]), species: x[3], ...killer(x, 4) };
   x = text.match(new RegExp(String.raw`^(.+) - (?:Lvl|Level) (\d+)(?: \([^()]*\))?${ending}`));
-  if (x) return { ...base, kind: "death", name: x[1], level: Number(x[2]), killer: x[3] ?? x[4] ?? null };
+  if (x) return { ...base, kind: "death", name: x[1], level: Number(x[2]), ...killer(x, 3) };
   return null;
 }
 

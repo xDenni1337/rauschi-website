@@ -5,6 +5,7 @@
 // Gespeichert über netlify/lib/ark-store.mjs.
 //   GET    /api/ark         -> { rev, now, players, tasks, roles, checks, milestones, quests, help,
 //                                helped, timers, dinos, deaths, gear }, now = Uhrzeit des Servers
+//   GET    /api/ark?stats   -> Tode, Zähmungen, Verluste und Online-Zeiten (netlify/lib/ark-statistik.mjs)
 //   POST   /api/ark         -> { by, title, assignees: [...] } anlegen, je Spieler eine Aufgabe
 //                              (leere Liste = noch nicht vergeben)
 //   PATCH  /api/ark?id=...  -> { by, done } abhaken oder { by, assignee } zuordnen
@@ -28,6 +29,7 @@
 import { randomUUID } from "node:crypto";
 import { enter, mayEnter } from "../lib/ark-access.mjs";
 import { checkServer, publicServer, setClock } from "../lib/ark-server.mjs";
+import { statistics } from "../lib/ark-statistik.mjs";
 import { HttpError, failure, isMember, load, update } from "../lib/ark-store.mjs";
 import { json } from "../lib/auth.mjs";
 import { MILESTONES, QUESTS, ROLES, currentIndex, lookup, openCount } from "../../assets/js/ark-plan.mjs";
@@ -305,6 +307,9 @@ export default async (req) => {
     }
     if (!(await mayEnter(req))) return json(401, { error: "Bitte zuerst den Zugangscode eingeben." });
 
+    if (req.method === "GET" && new URL(req.url).searchParams.has("stats")) {
+      return json(200, { now: new Date().toISOString(), ...(await statistics()) });
+    }
     if (req.method === "GET") {
       // Ein Problem mit dem Spielserver darf den Plan nicht aufhalten
       await checkServer().catch((err) => console.error("Spielserver:", err));
