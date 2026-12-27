@@ -86,7 +86,6 @@ export function evaluate(data, players, since, now) {
       worstHour: max(hours, (h) => h.deaths.length),
       tame: max(tames, (t) => t.level ?? 0),
     },
-    unknown: [...new Set(spans.filter((s) => s.by === null).map((s) => s.name))],
   };
 }
 

@@ -24,10 +24,16 @@ export async function statistics() {
       const e = events.get(id);
       return { by, at: Date.parse(at), cause, killer, level: e?.level ?? null, killerLevel: e?.killerLevel ?? null };
     }),
-    tames: plan.data.dinos.map((d) => ({ by: d.owner ?? d.by, at: Date.parse(d.at), species: d.species, level: d.level })),
+    // Dazu Zähmungen aus der Zeit, als der Plan die Zeile noch nicht kannte
+    tames: [
+      ...plan.data.dinos.map((d) => ({ by: d.owner ?? d.by, at: Date.parse(d.at), species: d.species, level: d.level })),
+      ...all.filter((e) => e.kind === "tame" && !ignored(e.name) && !plan.data.dinos.some((d) => d.id === e.id))
+        .map((e) => ({ by: player(e.name), at: Date.parse(e.at), species: e.species, level: e.level })),
+    ],
     losses: all.filter((e) => e.kind === "dinodeath")
       .map((e) => ({ at: Date.parse(e.at), dino: e.dino, species: e.species, level: e.level, killer: e.killer })),
     sessions: sessions.filter((s) => !ignored(s.name)).map((s) => ({ by: player(s.name), name: s.name, from: s.from, to: s.to })),
+    unknown: [...new Set([...sessions, ...all].map((x) => x.name).filter((name) => name && player(name) === null))],
     lines: lines.length,
   };
 }
